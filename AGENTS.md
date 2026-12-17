@@ -43,22 +43,26 @@ python3 rejouer.py                    # replay a demo mission
 python3 -m unittest discover tests
 ```
 
-Simulator, from `ia/simulateur/` (Node.js 20.19+, nothing else to install):
+Simulator, from `ia/simulateur/` (Node.js 20.19+; Python 3.10+ for the AI chain):
 
 ```bash
-npm install && npm run dev            # http://127.0.0.1:5173 (fixed port: if busy, reuse the running server)
+npm ci && npm run dev                 # http://127.0.0.1:5173 (fixed port: if busy, reuse the running server)
 npm run build                         # must pass after any change
+npm test                              # offline JS tests; python3 -m unittest discover -s tests for the bridge
+python3 lancer.py                     # demo patrol: build, local server, AI chain and browser in one command
 ```
 
 Run the relevant tests before and after a change. Tests that draw random data must not depend on test order: reset the generator in `setUp`.
 
 ## Simulator
 
-- Useful URL parameters: `?scenario=demo-tuteur` (replayable scenario from `public/scenarios/`), `?bridge=1` (connect to the AI chain on `ws://127.0.0.1:8765`, or `?ws=`), `?weather=Couchant`, `?hour=20.5&month=6`, `?ui=0`, `?gt=1` (ground-truth boxes), `?ships=0`, `?campagne=1` (long runs in simulated time). Full list in `ia/simulateur/README.md`.
-- AI chain bridge: `ia/simulateur/bridge/chaine_cerema.py` runs this repository's `ia/suivi` and `ia/chaine` on simulator frames. Protocol (both directions) in the simulator README; any protocol change must be made on both sides at once (`src/bridge/Bridge.js`, `frameMeta` in `src/main.js`, the bridge scripts, the README).
+- `ia/simulateur/README.md` (in French) is the reference: install, launch, keys, scenarios, URL parameters, WebSocket protocol, code map ("Plan du code : où modifier quoi"), what is simulated and known limits. Third-party assets and their licences: `ia/simulateur/CREDITS.md`.
+- Scenarios: `public/scenarios/*.json` (`large` is the default page, `patrouille` is the demo patrol, also `demo-tuteur`, `iroise`, `dellec`). Useful URL parameters: `?scenario=patrouille`, `?bridge=1` (connect to the AI chain on `ws://127.0.0.1:8765`, or `?ws=`), `?ia_fov=70` (separate AI image at the real camera's field), `?ia_fps=5`, `?weather=Couchant`, `?hour=20.5&month=6`, `?ui=0`, `?gt=1` (ground-truth boxes), `?ships=0`, `?campagne=1` (long runs in simulated time).
+- AI chain bridge: `ia/simulateur/bridge/chaine_cerema.py` runs this repository's `ia/suivi` and `ia/chaine` on simulator frames, with "heavy sea" settings above 1.2 m of swell (tuned on the `patrouille` scenario). Protocol (both directions) in the simulator README; any protocol change must be made on both sides at once (`src/bridge/Bridge.js`, `frameMeta` and `onCommand` in `src/main.js`, the bridge scripts, the README). The chain must answer `detections` for every frame it processes: the separate AI image is only drawn when at most two frames are unanswered.
 - Asset paths are relative (`data/`, `models/`) and Vite uses `base: './'`, so the build also works from a subfolder (GitHub Pages, branch `gh-pages`). Keep it that way.
 - After every visible change: open the page, check the console has no error, take a screenshot, run `npm run build`. Stay above about 42 fps on a recent laptop; no allocation inside the render loop.
-- Do not edit `public/data/` by hand: change `tools/` and regenerate. New 3D models must be CC BY or CC0, credited in `public/models/ATTRIBUTION.md`.
+- Do not edit `public/data/` by hand: change `tools/` and regenerate. New 3D models must be CC BY or CC0, credited in `public/models/ATTRIBUTION.md` and `ia/simulateur/CREDITS.md`.
+- After a change to the rendering (sea, sky, camera), the frames the chain receives change: measure detection again before comparing two campaigns.
 - A hidden browser tab is throttled about ten times: run long campaigns in headless Chrome, never in a background tab.
 
 ## Conventions

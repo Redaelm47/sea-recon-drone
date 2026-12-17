@@ -6,7 +6,7 @@ const DEG = Math.PI / 180;
 const KN = 1.944;
 
 export const KIND_LABELS = {
-  trawler: 'Chalutier', sailboat: 'Voilier', motorboat: 'Vedette', tug: 'Remorqueur',
+  trawler: 'Chalutier de pêche', sailboat: 'Voilier', motorboat: 'Vedette', tug: 'Remorqueur',
   ferry: 'Passagers', container: 'Porte-conteneurs', bulk: 'Vraquier', frigate: 'Frégate',
 };
 const KIND_SPEED = { trawler: 7, sailboat: 5, motorboat: 14, tug: 9, ferry: 13, container: 12, bulk: 11, frigate: 14 };
@@ -22,7 +22,7 @@ const STYLE = {
   beach: { size: 11, weight: 500, color: '#f2e3bf', dot: '#f2e3bf' },
   port: { size: 11, weight: 500, color: '#cfe7f3', dot: '#cfe7f3' },
   water: { size: 13, weight: 400, color: '#c4e2f1', italic: true, track: 1.2 },
-  home: { size: 12, weight: 600, color: '#e9d08f', dot: '#d8b563' },
+  home: { size: 12, weight: 600, color: '#e9d08f', dot: '#8ceecb' },
 };
 // zoom (CSS px per metre) from which each rank of names shows
 const RANK_PPM = { 1: 0, 2: 0.07, 3: 0.17 };
@@ -48,6 +48,7 @@ export function drawImagery(ctx, W, H, cx, cz, ppm, terrain, fast = false) {
   const x0 = cx - W / 2 / ppm, z0 = cz - H / 2 / ppm;
   const layers = [terrain.ortho.far];
   if (ppm > 0.1) layers.push(terrain.ortho.near);
+  if (ppm > .28 && terrain.ortho.dellec) layers.push(terrain.ortho.dellec);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = fast ? 'low' : ppm > 0.5 ? 'medium' : 'high';
   for (const L of layers) {
@@ -121,7 +122,7 @@ export class MapView {
     this.tool = 'explore';     // explore | teleport | ship | route | mission (route du drone)
     this.missionPts = [];      // points de la route du drone en cours de tracé
     this.kind = 'trawler';
-    this.speedKn = KIND_SPEED.trawler;
+    this.speedKn = app.presentation ? 0 : KIND_SPEED.trawler;
     this.selected = null;
     this.labels = [];
     this.trail = [];
@@ -145,12 +146,12 @@ export class MapView {
     root.innerHTML = `
       <canvas></canvas>
       <div class="map-bar">
-        <div class="glass map-title"><span class="dot"></span><div><div class="t">Carte</div><div class="s">Orthophoto IGN · rade de Brest</div></div></div>
+        <div class="glass map-title"><div><div class="t">Plan de navigation</div><div class="s">${this.app.presentation ? 'Mer d’Iroise · patrouille' : 'Orthophoto IGN · rade de Brest'}</div></div></div>
         <div class="glass seg">
           <button data-tool="explore">Explorer</button>
-          <button data-tool="teleport">Téléporter le drone</button>
+          <button data-tool="teleport">Déplacer le drone</button>
           <button data-tool="ship">Ajouter un navire</button>
-          <button data-tool="mission">Route du drone</button>
+          <button data-tool="mission">Tracer la route</button>
         </div>
         <div class="map-right">
           <div class="glass search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input type="text" placeholder="Chercher un lieu" spellcheck="false"><div class="results"></div></div>
@@ -197,7 +198,7 @@ export class MapView {
     for (const k of Object.keys(KIND_LABELS)) {
       const c = el('button', 'chip', KIND_LABELS[k]);
       c.dataset.kind = k;
-      c.onclick = () => { this.kind = k; this.setSpeed(KIND_SPEED[k]); this.syncPanel(); };
+      c.onclick = () => { this.kind = k; this.setSpeed(this.app.presentation && k==='trawler' ? 0 : KIND_SPEED[k]); this.syncPanel(); };
       kinds.appendChild(c);
     }
     const sp = this.panel.querySelector('input');
@@ -306,6 +307,8 @@ export class MapView {
     if (pts.length < 2) return;
     const u = this.app.usv;
     if (u.mode === 'manual') this.app.setManual(false);
+    this.app.operatorOverride=false;
+    this.app.recentrer();
     u.startMission(pts, true);
     this.app.hud.alert('Route du drone', `${pts.length} points, en boucle à ${(u.patrolSpeed * 1.944).toFixed(0)} nœuds`, 3000);
   }
@@ -319,6 +322,16 @@ export class MapView {
       // open around the drone, wide enough to recognise the place
       if (!this._opened) { this.view.ppm = this.goal.ppm = 0.09; this._opened = true; }
       this.view.x = this.goal.x = u.pos.x; this.view.z = this.goal.z = u.pos.y;
+      if (this.app.presentation && u.route.length) {
+        const pts=[...u.route,{x:u.pos.x,z:u.pos.y}];
+        for (const v of this.app.traffic.vessels) pts.push({x:v.pos.x,z:v.pos.y});
+        const xs=pts.map(p=>p.x), zs=pts.map(p=>p.z);
+        const x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs);
+        const k=Math.max(.028,Math.min(4,innerWidth*.61/Math.max(1,x1-x0),innerHeight*.59/Math.max(1,z1-z0)));
+        this.view.ppm=this.goal.ppm=k;
+        this.view.x=this.goal.x=(x0+x1)/2;
+        this.view.z=this.goal.z=(z0+z1)/2;
+      }
       this.app.keys.clear();
       this.setTool(this.tool === 'route' ? 'explore' : this.tool);
       this.syncPanel();
@@ -368,7 +381,7 @@ export class MapView {
 
   flyTo(x, z, ppm) { this.goal.x = x; this.goal.z = z; if (ppm) this.goal.ppm = ppm; this.clampGoal(); }
 
-  depthAt(x, z) { return this.app.terrain.ready ? -this.app.terrain.heightAt(x, z) : 50; }
+  depthAt(x, z) { return this.app.terrain.ready ? this.app.settings.tide-this.app.terrain.heightAt(x, z) : 50; }
 
   /** nearest point with at least `depth` m of water, searching outwards */
   nearestWater(x, z, depth = 0.6, maxR = 3000) {
@@ -399,6 +412,10 @@ export class MapView {
 
   // ------------------------------------------------------------ actions
   teleportNear(x, z, name) {
+    if (name === 'Plage du Dellec') {
+      this.teleport(-311,-1149,0.12,name);
+      return;
+    }
     const p = this.nearestWater(x, z, 0.8);
     if (!p) { this.app.hud.alert('Pas d’eau à proximité', 'choisis un point en mer', 2500); return; }
     this.teleport(p.x, p.z, null, name);
@@ -424,7 +441,8 @@ export class MapView {
     const p = this.nearestWater(x, z, need, 1500);
     if (!p) { this.app.hud.alert('Pas assez d’eau ici', `un ${KIND_LABELS[this.kind].toLowerCase()} demande ${need} m de fond`, 3000); return; }
     const t = this.app.traffic;
-    const v = t.addUser(this.kind, p.x, p.z, heading, this.speedKn / KN);
+    const modele = this.kind==='trawler' ? {model:'trawler-breton.glb'} : undefined;
+    const v = t.addUser(this.kind, p.x, p.z, heading, this.speedKn / KN, modele);
     if (p.moved > 20) this.app.hud.alert('Navire déplacé vers l’eau profonde', `${Math.round(p.moved)} m plus loin, ${need} m de fond au moins`, 3000);
     this.select(v);
   }
@@ -506,7 +524,7 @@ export class MapView {
       items.push(['Approcher avec le drone', () => { this.app.approach(v); this.toggle(false); }]);
       items.push(['Supprimer ce navire', () => this.removeSelected()]);
     } else {
-      items.push(['Téléporter le drone ici', () => this.teleport(w.x, w.z, null)]);
+      items.push(['Déplacer le drone ici', () => this.teleport(w.x, w.z, null)]);
       items.push([`Poser un ${KIND_LABELS[this.kind].toLowerCase()} ici`, () => this.addShip(w.x, w.z, this.app.usv.heading + Math.PI / 2)]);
       items.push(['Centrer ici', () => this.flyTo(w.x, w.z)]);
     }
@@ -633,7 +651,7 @@ export class MapView {
       const bc = base.getContext('2d');
       drawImagery(bc, W, H, v.x, v.z, ppm, a.terrain, moving);
       // slight veil so that names and symbols read on bright fields
-      bc.fillStyle = 'rgba(6,10,14,0.14)';
+      bc.fillStyle = 'rgba(3,27,34,0.31)';
       bc.fillRect(0, 0, W, H);
       // shipping lanes, faint
       if (a.traffic?.lanes) {
@@ -672,6 +690,17 @@ export class MapView {
       pts.forEach((p, i) => { const [x, y] = S(p.x, p.z); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
       if (loop && pts.length > 2) { const [x, y] = S(pts[0].x, pts[0].z); ctx.lineTo(x, y); }
       ctx.stroke(); ctx.setLineDash([]);
+      if (a.presentation && loop && pts.length > 2) {
+        pts.forEach((p,i)=>{
+          const q=pts[(i+1)%pts.length], [x,y]=S(p.x,p.z), [xx,yy]=S(q.x,q.z);
+          if(Math.hypot(xx-x,yy-y)<65*dpr) return;
+          ctx.save(); ctx.translate(.4*x+.6*xx,.4*y+.6*yy);
+          ctx.rotate(Math.atan2(yy-y,xx-x)); ctx.scale(dpr,dpr);
+          ctx.fillStyle='#ffae72';
+          ctx.beginPath(); ctx.moveTo(6,0); ctx.lineTo(-5,-5); ctx.lineTo(-2,0); ctx.lineTo(-5,5); ctx.fill();
+          ctx.restore();
+        });
+      }
       pts.forEach((p) => { const [x, y] = S(p.x, p.z); ctx.beginPath(); ctx.arc(x, y, 3.5 * dpr, 0, Math.PI * 2); ctx.fill(); });
     };
     if (this.tool === 'mission') {
@@ -700,8 +729,8 @@ export class MapView {
     // field of view as a short cone (about 1.5 km, kept readable at every zoom)
     const R = Math.min(Math.max(70 * dpr, 1500 * ppm), 240 * dpr);
     const grad = ctx.createRadialGradient(ux, uy, 0, ux, uy, R);
-    grad.addColorStop(0, 'rgba(216,181,99,0.32)');
-    grad.addColorStop(1, 'rgba(216,181,99,0)');
+    grad.addColorStop(0, 'rgba(140,238,203,0.32)');
+    grad.addColorStop(1, 'rgba(140,238,203,0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.moveTo(ux, uy);
@@ -730,7 +759,7 @@ export class MapView {
       this.flash.t += dt;
       const [fx, fy] = S(this.flash.x, this.flash.z);
       const t = this.flash.t;
-      ctx.strokeStyle = `rgba(216,181,99,${Math.max(0, 1 - t / 1.6)})`;
+      ctx.strokeStyle = `rgba(140,238,203,${Math.max(0, 1 - t / 1.6)})`;
       ctx.lineWidth = 2 * dpr;
       ctx.beginPath(); ctx.arc(fx, fy, (8 + t * 40) * dpr, 0, Math.PI * 2); ctx.stroke();
       if (t > 1.6) this.flash = null;
@@ -741,7 +770,7 @@ export class MapView {
     if (d && (this.tool === 'teleport' || this.tool === 'ship') && this.mouse) {
       const [x0, y0] = S(d.w0.x, d.w0.z);
       const mx = this.mouse.x * dpr, my = this.mouse.y * dpr;
-      ctx.strokeStyle = this.tool === 'ship' ? '#d8b563' : '#f06a1d';
+      ctx.strokeStyle = this.tool === 'ship' ? '#8ceecb' : '#f06a1d';
       ctx.fillStyle = ctx.strokeStyle;
       ctx.lineWidth = 2 * dpr;
       ctx.beginPath(); ctx.arc(x0, y0, 6 * dpr, 0, Math.PI * 2); ctx.stroke();
@@ -757,7 +786,7 @@ export class MapView {
     if (this.tool === 'route' && this.selected && this.mouse && this.selected.route.length) {
       const last = this.selected.route[this.selected.route.length - 1];
       const [x0, y0] = S(last.x, last.z);
-      ctx.strokeStyle = 'rgba(216,181,99,0.6)'; ctx.lineWidth = 1.5 * dpr; ctx.setLineDash([4 * dpr, 4 * dpr]);
+      ctx.strokeStyle = 'rgba(140,238,203,0.6)'; ctx.lineWidth = 1.5 * dpr; ctx.setLineDash([4 * dpr, 4 * dpr]);
       ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(this.mouse.x * dpr, this.mouse.y * dpr); ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -777,7 +806,7 @@ export class MapView {
     // route of the operator's ships
     if (user && v.route.length) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(216,181,99,0.75)';
+      ctx.strokeStyle = 'rgba(140,238,203,0.75)';
       ctx.lineWidth = 1.5 * dpr;
       ctx.setLineDash([5 * dpr, 4 * dpr]);
       ctx.beginPath();
@@ -786,7 +815,7 @@ export class MapView {
       if (v.loop) for (let i = 0; i < Math.min(v.wp, v.route.length); i++) { const [px, py] = S(v.route[i].x, v.route[i].z); ctx.lineTo(px, py); }
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = '#d8b563';
+      ctx.fillStyle = '#8ceecb';
       v.route.forEach((p) => { const [px, py] = S(p.x, p.z); ctx.beginPath(); ctx.arc(px, py, 3 * dpr, 0, Math.PI * 2); ctx.fill(); });
       ctx.restore();
     }
@@ -794,11 +823,11 @@ export class MapView {
     if (v.speed > 0.2) {
       const f = v.forward;
       const [ex, ey] = S(v.pos.x + f.x * v.speed * 60, v.pos.y + f.y * v.speed * 60);
-      ctx.strokeStyle = user ? 'rgba(216,181,99,0.6)' : 'rgba(240,238,232,0.45)';
+      ctx.strokeStyle = user ? 'rgba(140,238,203,0.6)' : 'rgba(240,238,232,0.45)';
       ctx.lineWidth = 1.2 * dpr;
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
     }
-    const fill = user || target ? '#d8b563' : 'rgba(244,242,236,0.95)';
+    const fill = user || target ? '#8ceecb' : 'rgba(244,242,236,0.95)';
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(v.heading);
@@ -820,12 +849,13 @@ export class MapView {
     ctx.fill(); ctx.stroke();
     ctx.restore();
     if (sel || hov) {
-      ctx.strokeStyle = sel ? '#d8b563' : 'rgba(244,242,236,0.7)';
+      ctx.strokeStyle = sel ? '#8ceecb' : 'rgba(244,242,236,0.7)';
       ctx.lineWidth = 1.5 * dpr;
       ctx.beginPath(); ctx.arc(x, y, Math.max(13 * dpr, Lp * 0.6), 0, Math.PI * 2); ctx.stroke();
     }
     if (this.view.ppm > 0.1 || user || sel || hov) {
-      const name = v.spec.name + (hov || sel ? ` · ${fmt(v.speed * KN, 1)} nd` : '');
+      const nom = this.app.presentation && !this.app.hud.patrouille.plaques.has(v.spec.name) ? v.spec.label : v.spec.name;
+      const name = nom + (hov || sel ? ` · ${fmt(v.speed * KN, 1)} nd` : '');
       ctx.font = `500 ${10.5 * dpr}px ${FONT}`;
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       const ox = Math.max(11 * dpr, Lp * 0.5 + 6 * dpr);

@@ -36,7 +36,7 @@ export class Traffic {
 
   isWater(x, z, minDepth = 4) {
     if (!this.terrain || !this.terrain.ready) return true;
-    return this.terrain.heightAt(x, z) < -minDepth;
+    return this.terrain.heightAt(x, z) < this.terrain.uniforms.uSeaLevel.value-minDepth;
   }
 
   randomWaterPoint(cx, cz, rMin, rMax, minDepth = 4) {

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeShipMaterial, PAINT } from '../ships/shipMaterial.js';
 import { Vessel, wrapAngle } from '../ships/Vessel.js';
 
 // Micro drone de surface du projet Cerema x IMT Atlantique (moins d'un mètre) :
 // catamaran à deux flotteurs, caisson électronique (pas de panneau solaire),
-// caméra IA (type IMX500) à l'avant du caisson, à ~30 cm au-dessus de l'eau,
+// caméra IA (type IMX500) à l'avant du caisson, à ~42 cm au-dessus de l'eau,
 // propulsion différentielle par deux propulseurs (pas de safran).
 
 function part(geo, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
@@ -23,12 +24,20 @@ export function buildUSVModel() {
   const dark = makeShipMaterial({ color: 0x131517, roughness: 0.45, metalness: 0.2 });
   const glass = makeShipMaterial({ color: 0x0a0c0e, roughness: 0.05, metalness: 0.0 });
   const orange = makeShipMaterial({ color: 0xf06a1d, roughness: 0.45 });
+  const inox = makeShipMaterial({color:0xafb6ba,metalness:.78,roughness:.31,grime:.12});
   const parts = new Map();
   const add = (m, g) => { if (!parts.has(m)) parts.set(m, []); parts.get(m).push(g); };
   // two pontoons (capsules), waterline at y = 0
   const pz = 0.19, pr = 0.075;
   for (const s of [-1, 1]) {
     add(hullMat, part(new THREE.CapsuleGeometry(pr, L - 2 * pr, 6, 16), 0, pr - T, s * pz, 0, 0, Math.PI / 2));
+    // Défenses, sangles et ferrures sur les deux flotteurs.
+    add(dark, part(new THREE.CapsuleGeometry(.008,.758,4,8), 0,.025,s*.261,0,0,Math.PI/2));
+    for (const x of [-.298,.215]) {
+      add(dark,part(new THREE.CylinderGeometry(.077,.077,.028,24),x,pr-T,s*pz,0,0,Math.PI/2));
+      add(inox,part(new THREE.BoxGeometry(.046,.015,.057),x,.106,s*pz));
+      for(const z of [-.017,.017]) add(dark,part(new THREE.CylinderGeometry(.005,.005,.004,6),x,.115,s*pz+z));
+    }
     // slightly raised nose
     add(hullMat, part(new THREE.SphereGeometry(pr * 0.98, 14, 10), L / 2 - pr * 0.9, pr - T + 0.012, s * pz));
   }
@@ -36,12 +45,46 @@ export function buildUSVModel() {
   const deckY = 2 * pr - T + 0.012;
   add(deckMat, part(new THREE.BoxGeometry(0.62, 0.018, 0.5), -0.04, deckY, 0));
   // electronics box (no solar panel on the real drone)
-  add(boxMat, part(new THREE.BoxGeometry(0.42, 0.11, 0.3), -0.06, deckY + 0.064, 0));
+  add(boxMat, part(new RoundedBoxGeometry(.42,.11,.3,2,.012), -0.06, deckY + 0.064, 0));
+  add(dark,part(new THREE.BoxGeometry(.433,.007,.312),-.06,deckY+.115,0));
+  add(boxMat,part(new RoundedBoxGeometry(.436,.011,.315,2,.005),-.06,deckY+.124,0));
+  for (const x of [-.259,-.06,.139]) for(const z of [-.139,.139]) {
+    add(inox,part(new THREE.CylinderGeometry(.006,.006,.003,6),x,deckY+.131,z));
+  }
+  for(const x of [-.298,.215]) add(inox,part(new THREE.BoxGeometry(.031,.021,.473),x,.081,0));
+  // Grenouillères et charnières du capot, réunies par matériau avec le pont.
+  for (const bord of [-1,1]) {
+    for (const x of [-.196,.073]) {
+      add(dark,part(new THREE.BoxGeometry(.043,.047,.009),x,deckY+.091,bord*.154));
+      add(inox,part(new THREE.BoxGeometry(.03,.036,.006),x,deckY+.092,bord*.16));
+      add(inox,part(new THREE.CylinderGeometry(.004,.004,.04,8),x,deckY+.107,bord*.164,0,0,Math.PI/2));
+    }
+    const z=bord*.082;
+    add(inox,part(new THREE.CylinderGeometry(.017,.017,.021,6),-.277,deckY+.045,z,0,0,Math.PI/2));
+    const gaine = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-.285,deckY+.045,z),new THREE.Vector3(-.322,deckY+.04,z),
+      new THREE.Vector3(-.353,deckY+.023,bord*.13),new THREE.Vector3(-.365,.044,bord*pz)]);
+    add(dark,part(new THREE.TubeGeometry(gaine,12,.006,6,false),0,0,0));
+    add(dark,part(new THREE.CylinderGeometry(.017,.017,.012,16),-.38,.079,bord*pz));
+    add(inox,part(new THREE.CylinderGeometry(.011,.011,.005,12),-.38,.087,bord*pz));
+  }
   // camera on a short post at the front of the box: dark housing + glass dome
   const camY = deckY + 0.33;
   add(dark, part(new THREE.CylinderGeometry(0.014, 0.018, camY - deckY - 0.1, 10), 0.15, (deckY + 0.12 + camY - 0.03) / 2, 0));
-  add(dark, part(new THREE.BoxGeometry(0.09, 0.07, 0.09), 0.16, camY, 0));
-  add(glass, part(new THREE.SphereGeometry(0.03, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), 0.205, camY, 0, 0, 0, -Math.PI / 2));
+  // L'optique et son boîtier suivent ensemble le pivot de la tourelle.
+  const tourelle = new THREE.Group();
+  tourelle.position.set(.16,camY,0);
+  const boitier = new THREE.Mesh(new RoundedBoxGeometry(.09,.07,.09,2,.008),dark);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(.03,16,12,0,Math.PI*2,0,Math.PI/2),glass);
+  dome.rotation.z = -Math.PI/2;
+  dome.position.x = .045;
+  tourelle.add(boitier,dome);
+  const cable=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(.15,camY-.04,0), new THREE.Vector3(.103,camY-.078,0),
+    new THREE.Vector3(.129,camY-.143,0),new THREE.Vector3(.098,deckY+.13,0)]);
+  add(dark,part(new THREE.TubeGeometry(cable,24,.0035,6,false),0,0,0));
+  add(inox,part(new THREE.CylinderGeometry(.023,.026,.015,16),.15,deckY+.13,0));
+  add(boxMat,part(new THREE.CylinderGeometry(.032,.036,.014,20),-.16,deckY+.15,.08));
   // GNSS puck, antenna mast with light
   add(dark, part(new THREE.CylinderGeometry(0.035, 0.04, 0.02, 16), -0.16, deckY + 0.135, 0.08));
   add(dark, part(new THREE.CylinderGeometry(0.005, 0.006, 0.32, 6), -0.22, deckY + 0.28, -0.08));
@@ -49,6 +92,11 @@ export function buildUSVModel() {
   // two thrusters under the stern of each pontoon
   for (const s of [-1, 1]) {
     add(dark, part(new THREE.CylinderGeometry(0.028, 0.028, 0.09, 12), -L / 2 + 0.06, -T - 0.02, s * pz, 0, 0, Math.PI / 2));
+    add(inox,part(new THREE.TorusGeometry(.031,.003,8,24),-.45,-T-.02,s*pz,0,Math.PI/2));
+    for (let i=0;i<3;i++) {
+      const a=i*Math.PI*2/3;
+      add(dark,part(new THREE.BoxGeometry(.005,.024,.009),-.449,-T-.02+.014*Math.cos(a),s*pz+.014*Math.sin(a),a,s*.34));
+    }
     add(dark, part(new THREE.BoxGeometry(0.02, 0.06, 0.012), -L / 2 + 0.07, -T + 0.02, s * pz));
   }
   const group = new THREE.Group();
@@ -59,14 +107,15 @@ export function buildUSVModel() {
   }
   // camera mount: optical centre just behind the glass dome
   const mount = new THREE.Object3D();
-  mount.position.set(0.22, camY, 0);
-  group.add(mount);
+  mount.position.set(.06,0,0);
+  tourelle.add(mount);
+  group.add(tourelle);
   const lights = new THREE.Group();
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff4dd).multiplyScalar(60) }));
   lamp.position.set(-0.22, deckY + 0.47, -0.08);
   lights.add(lamp); lights.visible = false;
   group.add(lights);
-  return { group, L, B, T, type: 'usv', label: 'Drone de surface', name: 'USV-IA', cruise: 0, mount, lights, deckY, camY, air: deckY + 0.47 };
+  return { group, L, B, T, type: 'usv', label: 'Drone de surface', name: 'USV-IA', cruise: 0, mount, tourelle, lights, deckY, camY, air: deckY + 0.47 };
 }
 
 export class USV extends Vessel {
@@ -170,8 +219,9 @@ export class USV extends Vessel {
     return true;
   }
 
-  update(dt, terrain) {
-    if (this.mode !== 'manual') this.autopilot(dt);
+  update(dt, terrain, attente=false) {
+    if (attente) this.u=this.r=this.throttle=this.rudder=0;
+    else if (this.mode !== 'manual') this.autopilot(dt);
     // surge: thrust - linear and quadratic drag, top speed ~maxSpeed
     const thrust = this.throttle * 1.6;
     const drag = 0.15 * this.u + ((1.6 - 0.15 * this.maxSpeed) / (this.maxSpeed * this.maxSpeed)) * this.u * Math.abs(this.u);
@@ -185,7 +235,7 @@ export class USV extends Vessel {
     const f = this.forward;
     const nx = this.pos.x + f.x * this.u * dt, nz = this.pos.y + f.y * this.u * dt;
     const h = terrain ? terrain.heightAt(nx, nz) : -50;
-    this.grounded = h > -0.15;
+    this.grounded = h > (terrain?.uniforms?.uSeaLevel.value ?? 0) - 0.15;
     if (this.grounded) this.u *= 0.3; else this.pos.set(nx, nz);
     this.targetSpeed = this.u;
     this.externalMotion = true;

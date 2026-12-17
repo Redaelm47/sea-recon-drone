@@ -126,7 +126,15 @@ export class Vessel {
     if (this.prevStern && this.speed > 0.3) {
       const planing = this.spec.type === 'motorboat' ? 2.4 : 1;
       const size = Math.min(1, this.L / 8); // a small float barely makes foam
-      out.push({ a: [this.prevStern.x, this.prevStern.y], b: [stern.x, stern.y], halfWidth: Math.max(this.B * 0.55, 0.3), foam: (0.12 * this.speed * planing + 0.2) * size, disturb: 0.25 * this.speed * size });
+      if (this.spec.type === 'usv') {
+        // Les deux jets se mélangent par diffusion, en aval des flotteurs.
+        const puissance = Math.min(1, (this.speed / 2.5) ** 2);
+        for (const bord of [-1,1]) {
+          const dx = -f.y * bord * this.B * .34, dz = f.x * bord * this.B * .34;
+          out.push({ a:[this.prevStern.x+dx,this.prevStern.y+dz], b:[stern.x+dx,stern.y+dz],
+            halfWidth:.19, foam:3.1*puissance, disturb:1.75*puissance });
+        }
+      } else out.push({ a: [this.prevStern.x, this.prevStern.y], b: [stern.x, stern.y], halfWidth: Math.max(this.B * 0.55, 0.3), foam: (0.12 * this.speed * planing + 0.2) * size, disturb: 0.25 * this.speed * size });
       const r = new THREE.Vector2(-f.y, f.x);
       const bw = Math.min(0.06 * this.speed * this.speed, 1.2) * planing * size;
       if (bw > 0.05) {

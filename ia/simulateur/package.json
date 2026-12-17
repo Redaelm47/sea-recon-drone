@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "vite build",
-    "preview": "vite preview --port 5173"
+    "preview": "vite preview --port 5173",
+    "lancer": "python3 lancer.py",
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "three": "0.187.0"

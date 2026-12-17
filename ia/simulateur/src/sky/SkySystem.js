@@ -355,6 +355,8 @@ export class SkySystem {
         uInvProj: { value: new THREE.Matrix4() },
         uCamRot: { value: new THREE.Matrix4() },
         uSunDiskScale: { value: 1 },
+        // < 1 pour une caméra au champ plus étroit que celle des nuages (vue propre à la chaîne IA, main.js)
+        uZoomNuages: { value: 1 },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
@@ -367,6 +369,7 @@ export class SkySystem {
         uniform mat4 uInvProj;
         uniform mat4 uCamRot;
         uniform float uSunDiskScale;
+        uniform float uZoomNuages;
         varying vec2 vUv;
         void main() {
           vec2 ndc = vUv * 2.0 - 1.0;
@@ -388,12 +391,12 @@ export class SkySystem {
           }
           vec4 ci = cirrusLayer(dir);
           col = col * ci.a + ci.rgb;
-          vec4 c = texture(uClouds, vUv);
+          vec4 c = texture(uClouds, .5 + (vUv - .5) * uZoomNuages);
           col = col * c.a + c.rgb;
           col = applyFogToSky(col, dir);
           gl_FragColor = vec4(col, 1.0);
         }`,
-      depthTest: false,
+      depthTest: true,
       depthWrite: false,
     });
     const geo = new THREE.BufferGeometry();
@@ -401,7 +404,9 @@ export class SkySystem {
     geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;
-    mesh.renderOrder = -1000;
+    // Le ciel est à z=1. Les fragments cachés par l'eau et les coques
+    // sont rejetés avant le calcul atmosphérique.
+    mesh.renderOrder = 1000;
     return mesh;
   }
 
@@ -466,10 +471,13 @@ export class SkySystem {
       this.lutDirty = false;
       this.envFrames = 0;
     }
-    // sky-view LUT every frame (camera altitude can change)
-    this.quad.material = this.skyViewMat;
-    r.setRenderTarget(this.skyView);
-    this.quad.render(r);
+    // La table dépend de l'altitude et de l'atmosphère, pas du lacet.
+    if (!this.envFrames || Math.abs(camera.position.y-this.altitudeLUT) > 2) {
+      this.quad.material = this.skyViewMat;
+      r.setRenderTarget(this.skyView);
+      this.quad.render(r);
+      this.altitudeLUT = camera.position.y;
+    }
 
     // screen clouds
     camera.updateMatrixWorld();
@@ -504,9 +512,9 @@ export class SkySystem {
     const viewRot = rot.clone().invert();
     this.prevVP.multiplyMatrices(camera.projectionMatrix, viewRot);
 
-    // environment map: one horizontal band every other frame, blended in place
-    const envTick = this.envFrames < this.envBands * 2 || this.frame % 2 === 0;
-    const band = Math.floor(this.frame / (this.envFrames < this.envBands * 2 ? 1 : 2)) % this.envBands;
+    // environment map: one horizontal band every fourth frame, blended in place
+    const envTick = this.envFrames < this.envBands * 2 || this.frame % 4 === 1;
+    const band = this.envFrames % this.envBands;
     const bh = 512 / this.envBands;
     this.envRT.scissor.set(0, band * bh, 1024, bh);
     this.envRT.scissorTest = true;
@@ -525,7 +533,7 @@ export class SkySystem {
     const texel = this.shadowSize / 512;
     const ox = Math.floor((camera.position.x - this.shadowSize / 2) / texel) * texel;
     const oz = Math.floor((camera.position.z - this.shadowSize / 2) / texel) * texel;
-    if (this.frame % 4 === 0 || this.frame < 3) {
+    if (this.frame % 12 === 3 || this.envFrames < 3) {
       U.uCloudShadowRect.value.set(ox, oz, this.shadowSize);
       this.cloudShadowMat.uniforms.uRect.value.set(ox, oz, this.shadowSize);
       this.cloudShadowMat.uniforms.uCamW.value.set(camera.position.x, 0, camera.position.z);
@@ -545,7 +553,7 @@ export class SkySystem {
 
     // PMREM for lit materials, refreshed periodically
     this.pmremTimer += dt;
-    if (this.pmremTimer > (this.envFrames < 30 ? 0.25 : 2.0)) {
+    if (this.pmremTimer > (this.envFrames < 16 ? 0.25 : 5.0)) {
       this.pmremTimer = 0;
       this.pmremRT = this.pmrem.fromEquirectangular(this.envRT.texture, this.pmremRT);
       return this.pmremRT.texture;

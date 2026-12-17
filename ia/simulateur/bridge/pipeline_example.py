@@ -100,6 +100,7 @@ class Pipeline:
 
     def step(self, meta, jpeg):
         dets = self.detector(meta, jpeg)
+        # Le champ facultatif distance_m est omis si ce détecteur ne mesure pas de distance.
         msgs = [{"type": "detections", "boxes": dets}]
         own = meta["own"]
         fx = meta["intrinsics"]["fx"]

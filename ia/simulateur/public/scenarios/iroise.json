@@ -1,0 +1,14 @@
+{
+  "title": "Le retour du chalutier",
+  "description": "Goulet de Brest · 4 pour suivre le chalutier · R pour changer le temps",
+  "weather": "Couchant", "hour": 21.67, "month": 6,
+  "wind": 5.2, "windDir": 242, "swell": 0.38, "clouds": 0.44, "haze": 0.27,
+  "auto_traffic": false,
+  "drone": { "lat": 48.34763, "lon": -4.56917, "heading_deg": 279 },
+  "ships": [
+    { "kind": "trawler", "model": "trawler-breton.glb", "name": "BR 521347", "lat": 48.3477, "lon": -4.56955, "heading_deg": 178, "speed_kn": 7.8,
+      "route": [[48.34381,-4.56934],[48.34192,-4.58144],[48.34655,-4.58245],[48.3477,-4.56955]], "loop": true },
+    { "kind": "sailboat", "model": "sailboat-sloop.glb", "lat": 48.34836, "lon": -4.57299, "heading_deg": 247, "speed_kn": 4.5 },
+    { "kind": "bulk", "model": "cargo-general.glb", "lat": 48.34593, "lon": -4.5942, "heading_deg": 82, "speed_kn": 9 }
+  ]
+}

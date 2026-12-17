@@ -184,8 +184,13 @@ export function patchExternalMaterial(mat) {
         ${atmoParsGLSL}
         ${noiseGLSL}
         uniform float uGrimeExt;
+        uniform float uMaree;
+        uniform float uRain;
         varying vec3 vWPosA;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        // Les surfaces mouillées s'assombrissent près de la flottaison.
+        float mouille = max(.66*uRain,1.-smoothstep(.02,.54,vWPosA.y-uMaree));
+        diffuseColor.rgb *= 1.-.17*mouille;
         if (uGrimeExt > 0.5) {
           vec3 wp = vWPosA * 0.6;
           float streak = sh_fbm(vec2(wp.x + wp.z, wp.y * 0.12) * 2.2);
@@ -193,10 +198,12 @@ export function patchExternalMaterial(mat) {
           diffuseColor.rgb *= 0.78 + 0.3 * blot;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.17, 0.08), smoothstep(0.62, 0.85, streak) * 0.35);
         }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor,max(.18,roughnessFactor*.55),mouille);`)
       .replace('#include <fog_fragment>', `
         gl_FragColor.rgb = applyAerial(gl_FragColor.rgb, vWPosA - cameraPosition);`);
   };
-  mat.customProgramCacheKey = () => 'ext-ship-v2-' + (mat.map ? 't' : 'u');
+  mat.customProgramCacheKey = () => 'ext-ship-v3-' + (mat.map ? 't' : 'u');
   mat.needsUpdate = true;
   return mat;
 }

@@ -1,0 +1,102 @@
+{
+  "title": "Plage du Dellec",
+  "description": "Observation depuis le micro-drone et mouillages de l’anse.",
+  "weather": "Clair",
+  "hour": 15.9,
+  "month": 6,
+  "wind": 3.3,
+  "windDir": 215,
+  "swell": 0.17,
+  "clouds": 0.38,
+  "haze": 0.19,
+  "tide": 0.3,
+  "auto_traffic": false,
+  "drone": {
+    "lat": 48.35464054833681,
+    "lon": -4.564384402007869,
+    "heading_deg": 349
+  },
+  "ships": [
+    {
+      "kind": "trawler",
+      "x": -346,
+      "z": -1123,
+      "heading_deg": 72,
+      "model": "trawler-breton.glb",
+      "name": "BR 521347",
+      "speed_kn": 0
+    },
+    {
+      "kind": "sailboat",
+      "x": -268,
+      "z": -1153,
+      "heading_deg": 222,
+      "model": "sailboat-sloop.glb",
+      "name": "Ar Vag",
+      "speed_kn": 0
+    },
+    {
+      "kind": "motorboat",
+      "x": -220,
+      "z": -1129,
+      "heading_deg": 215,
+      "model": "motorboat-cruiser.glb",
+      "name": "Iroise",
+      "speed_kn": 0
+    },
+    {
+      "kind": "sailboat",
+      "x": -375,
+      "z": -1048,
+      "heading_deg": 213,
+      "model": "sailboat-sloop.glb",
+      "name": "Penn Kalet",
+      "speed_kn": 0
+    },
+    {
+      "kind": "motorboat",
+      "x": -406,
+      "z": -1095,
+      "heading_deg": 196,
+      "model": "motorboat-rescue-rib.glb",
+      "name": "Avel",
+      "speed_kn": 0
+    },
+    {
+      "kind": "motorboat",
+      "x": -293,
+      "z": -1010,
+      "heading_deg": 202,
+      "model": "motorboat-cruiser.glb",
+      "name": "Ouessant",
+      "speed_kn": 0
+    },
+    {
+      "kind": "sailboat",
+      "x": -185,
+      "z": -996,
+      "heading_deg": 197,
+      "model": "sailboat-sloop.glb",
+      "name": "Morgane",
+      "speed_kn": 0
+    },
+    {
+      "kind": "motorboat",
+      "x": -239,
+      "z": -1062,
+      "heading_deg": 216,
+      "model": "motorboat-rescue-rib.glb",
+      "name": "Menez",
+      "speed_kn": 0
+    },
+    {
+      "kind": "sailboat",
+      "x": -369,
+      "z": -922,
+      "heading_deg": 213,
+      "model": "sailboat-sloop.glb",
+      "name": "Sterenn",
+      "speed_kn": 0
+    }
+  ]
+}

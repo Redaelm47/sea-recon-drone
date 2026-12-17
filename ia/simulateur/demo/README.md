@@ -1,12 +1,14 @@
 # Démo du tuteur
 
+Pour la patrouille de démonstration et les autres scènes, sur tout système, le lanceur le plus simple est [`../lancer.py`](../lancer.py) (voir le [README du simulateur](../README.md#lancer)). Ce dossier garde l'ancien lanceur macOS de la démo du tuteur et sa vérification sans écran.
+
 La chaîne IA du dépôt (`ia/suivi`, `ia/chaine`) pilote le drone du simulateur sur le scénario `demo-tuteur` (`public/scenarios/demo-tuteur.json`). Le drone patrouille devant Le Dellec, cap au sud. Vers 6 s, il vire vers l'ouest et découvre un petit chalutier breton à 150 m (12 m, BR 521347). La chaîne le détecte, le confirme, devine son type et s'en approche. Elle lit ensuite la plaque et envoie l'alerte complète à la station sol vers 40 s, puis le drone reprend sa route.
 
 À l'écran :
 
-- le panneau « Chaîne IA », en haut à gauche, allume les étapes une à une : détecté, confirmé (1 à 5 détections sûres), type, approche (distance), lecture, alerte envoyée ;
+- le panneau « Chaîne IA », en haut à gauche quand le menu `I` est ouvert, allume les étapes une à une : détecté, confirmé (1 à 5 détections sûres), type, approche (distance), lecture, alerte envoyée ;
 - la carte « Navire identifié » affiche la plaque en grand, puis part vers la station sol ;
-- les boîtes bleues montrent ce que voit la chaîne.
+- les cadres à quatre angles montrent les pistes de la chaîne.
 
 L'œil en haut à droite (touche H) masque l'interface ; le panneau et la carte restent visibles.
 
