@@ -31,21 +31,21 @@ IMX500 camera ──► tracking ──► decision ──► experts ───�
 
 - **Tracking** (`ia/suivi`): detections from the camera, one stable ID per ship.
 - **Decision and experts** (`ia/chaine`): a rule-based decider runs one expert at a time: image quality, ship type, registration reading (OCR), approach, and re-identification of ships already reported.
-- **Ground station** (`station_sol`): live drone status, alerts, and a ship registry that groups alerts by ship.
+- **Ground station** (`station_sol`): an operator view with a map (drone position and track, ship being approached, ships reported) and each alert with the drone's photo of the ship; a technical view with the drone's outbox and a ship registry that groups alerts by ship.
 - **Simulator** (`ia/simulateur`): the real Brest Goulet in 3D (IGN LiDAR terrain, bathymetry, shipping lanes, weather, rain on the lens), streamed to the AI chain to test it end to end.
 
 The message formats between the parts are in [`ia/INTERFACES.md`](ia/INTERFACES.md).
 
 ## See it
 
-| The chain on a test video | The ground station |
-|---|---|
-| <img src="docs/media/chaine-video-blender.gif" alt="The chain tracks a fishing boat, finds its type and reads GV 642410"> | <img src="docs/media/station-sol.gif" alt="Ground station page with drone status, ship registry and alerts"> |
-
 <p align="center">
-  <img src="docs/media/simulateur-meteo.gif" width="520" alt="The simulator: the AI chain tracks a trawler at sunset and reads its registration, then rain, a squall with drops on the lens, and the drone seen from behind">
-  <br><em>The simulator: the AI chain tracks a trawler at sunset and reads its registration, then rain, a squall with drops on the lens, and the drone seen from behind.</em>
+  <img src="docs/media/station-sol-operateur.gif" width="640" alt="Ground station, operator view: the drone on the IGN aerial photos, the ship it approaches, then alerts with the drone's photo of each ship and the registration read">
+  <br><em>The ground station, operator view, during a simulated patrol (sped up): the drone and its track on the IGN aerial photos, the ship it approaches, then each alert with the drone's photo of the ship and the registration read.</em>
 </p>
+
+| The chain on a test video | Sunset, rain and squall in the simulator |
+|---|---|
+| <img src="docs/media/chaine-video-blender.gif" alt="The chain tracks a fishing boat, finds its type and reads GV 642410"> | <img src="docs/media/simulateur-couchant-grain.gif" alt="The simulator: the AI chain tracks a trawler at sunset and reads its registration, then rain, a squall with drops on the lens, and the drone seen from behind"> |
 
 ## 3D simulator
 
