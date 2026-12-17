@@ -2,6 +2,8 @@
 
 **An autonomous surface drone that spots ships, identifies them and alerts the shore.**
 
+**[▶ Play in your browser](https://redaelm47.github.io/sea-recon-drone/)**: the 3D simulator of the drone camera, nothing to install.
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![ONNX Runtime](https://img.shields.io/badge/ONNX_Runtime-005CED?logo=onnx&logoColor=white)
@@ -15,8 +17,8 @@ A small catamaran patrols the Brest Goulet. Its camera finds a ship, the drone t
 Student project, IMT Atlantique × Cerema, 2026-2027.
 
 <p align="center">
-  <img src="docs/media/demo-chaine-ia.gif" width="640" alt="The onboard AI chain drives the drone in the 3D simulator: detection, approach, registration read, alert">
-  <br><em>The onboard AI chain driving the drone in the 3D simulator: detection, approach, registration read, alert sent.</em>
+  <img src="docs/media/simulateur-patrouille.gif" width="520" alt="The onboard AI chain drives the drone in the 3D simulator, in a gale: patrol, approach, registration BR 521347 read">
+  <br><em>The onboard AI chain driving the drone in the 3D simulator, in a gale: patrol, approach through the swell, registration read (sped up).</em>
 </p>
 
 ## How it works
@@ -41,8 +43,8 @@ The message formats between the parts are in [`ia/INTERFACES.md`](ia/INTERFACES.
 | <img src="docs/media/chaine-video-blender.gif" alt="The chain tracks a fishing boat, finds its type and reads GV 642410"> | <img src="docs/media/station-sol.gif" alt="Ground station page with drone status, ship registry and alerts"> |
 
 <p align="center">
-  <img src="docs/media/simulateur-meteo.gif" width="640" alt="The simulator: the drone at sea, a sunset, a squall with drops on the lens">
-  <br><em>The simulator: the drone seen from behind, a sunset, a squall with drops on the lens.</em>
+  <img src="docs/media/simulateur-meteo.gif" width="520" alt="The simulator: the AI chain tracks a trawler at sunset and reads its registration, then rain, a squall with drops on the lens, and the drone seen from behind">
+  <br><em>The simulator: the AI chain tracks a trawler at sunset and reads its registration, then rain, a squall with drops on the lens, and the drone seen from behind.</em>
 </p>
 
 ## 3D simulator
@@ -57,7 +59,7 @@ Iroise shows, in the browser, what the drone camera sees while patrolling the Br
 cd ia/simulateur && npm ci && python3 lancer.py       # demo patrol: simulator + this repository's AI chain
 ```
 
-Everything else (install, keys, scenarios, URL parameters, protocol, code map, limits) is in the simulator's README, in French: [`ia/simulateur/README.md`](ia/simulateur/README.md). Online version, without the AI chain: https://redaelm47.github.io/sea-recon-drone/
+**[▶ Play in your browser](https://redaelm47.github.io/sea-recon-drone/)** (without the AI chain; [demo patrol](https://redaelm47.github.io/sea-recon-drone/?scenario=patrouille&view=chase): `C` for the route, `Enter` to start). Everything else (install, keys, scenarios, URL parameters, protocol, code map, limits) is in the simulator's README, in French: [`ia/simulateur/README.md`](ia/simulateur/README.md).
 
 ## Quick start
 

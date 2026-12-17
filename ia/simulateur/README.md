@@ -1,14 +1,14 @@
 # Iroise, simulateur 3D du drone de surface
 
+**[▶ Jouer dans le navigateur](https://redaelm47.github.io/sea-recon-drone/)** : la version en ligne, sans rien installer (sans la chaîne IA, donc sans détection ; [patrouille de démonstration](https://redaelm47.github.io/sea-recon-drone/?scenario=patrouille&view=chase) : `C` pour la route, `Entrée` pour partir).
+
 Iroise montre, dans le navigateur, ce que voit la caméra d'un petit drone de surface (USV) qui patrouille dans le Goulet et la rade de Brest, et l'envoie en temps réel à une chaîne de vision (détection, suivi, identification). La chaîne renvoie ses détections, ses alertes et ses consignes de pilotage : le drone simulé s'approche du navire, la chaîne lit l'immatriculation, puis le drone reprend sa route. Toute la boucle tourne sur un seul ordinateur, sans sortir en mer.
 
 La géographie est réelle : relief LiDAR HD et orthophotos de l'IGN, bathymétrie EMODnet, chenaux d'accès au port. La mer, le ciel, la pluie et les défauts de la caméra sont simulés pour mettre la vision en difficulté de façon reproductible.
 
-![Scène « En mer d'Iroise » : la chaîne IA suit un chalutier au couchant et lit son immatriculation](docs/au-large-plaque-lue.jpg)
+![Patrouille par coup de vent : la chaîne IA repère un chalutier, le drone s'en approche à travers la houle et la chaîne lit BR 521347](../../docs/media/simulateur-patrouille.gif)
 
-*Scène `large` avec la chaîne IA branchée : les quatre angles encadrent la piste de la chaîne, l'immatriculation lue s'affiche en haut.*
-
-Version en ligne, sans chaîne IA : https://redaelm47.github.io/sea-recon-drone/
+*Patrouille de démonstration, chaîne IA du dépôt branchée (accéléré) : départ, approche à travers la houle, immatriculation lue, reprise de la route.*
 
 Projet d'école IMT Atlantique pour le Cerema (2026-2027), licence MIT comme le reste du dépôt. Les modèles 3D et les données ont leurs propres licences : voir [CREDITS.md](CREDITS.md).
 
@@ -139,6 +139,8 @@ Le menu `I` ouvre aussi :
 - le panneau **Chaîne IA**, en haut à gauche, qui suit le navire de la chaîne en six étapes : détecté, confirmé, type, approche, lecture, alerte envoyée.
 
 ### Les cadres de la chaîne
+
+![Scène « En mer d'Iroise » : la chaîne IA suit un chalutier au couchant et lit son immatriculation](docs/au-large-plaque-lue.jpg)
 
 Les cadres à quatre angles sont les pistes renvoyées par la chaîne, jamais la vérité terrain. Le pourcentage est la confiance du détecteur ; un point d'interrogation signale plusieurs hypothèses de type ; l'immatriculation et le vert apparaissent quand la chaîne l'a lue. Une détection faible peut prolonger une piste sûre pendant 900 ms (« Suivi incertain ») ; sans nouvelle observation, le cadre passe en pointillés (« Dernière position ») et disparaît au bout de 480 ms. La distance « m sim. » est celle du navire simulé qui correspond à la piste ; elle est omise sans correspondance.
 
@@ -394,6 +396,8 @@ Règles qui évitent les régressions :
 
 ## Ce qui est simulé
 
+![Au couchant, la chaîne lit l'immatriculation du chalutier ; puis pluie, grain avec gouttes sur l'objectif, et le drone vu de l'arrière](../../docs/media/simulateur-meteo.gif)
+
 - **Mer** : océan spectral de Tessendorf, 3 cascades de FFT 256² calculées sur le GPU (mer du vent JONSWAP selon le vent et le fetch, plus une houle d'ouest), vagues déferlantes repérées par le jacobien, écume persistante, sillages, déferlement selon la profondeur réelle. Fresnel exact, reflet du ciel, des coques et du relief par caméra miroir, impacts de pluie. Les coques flottent sur la même surface que celle qui est dessinée.
 - **Ciel** : atmosphère physique de Hillaire (diffusion de Rayleigh et de Mie, ozone, diffusion multiple), cumulus volumétriques avec ombres portées sur la mer et la côte, cirrus, brume, perspective aérienne. Soleil à sa vraie position pour Brest, à la date et à l'heure choisies.
 - **Côte** : relief LiDAR HD de l'IGN à 4 m du Goulet jusqu'à Brest et à 15 m au-delà, orthophotos à 2,5 m et 8 m, tuile à 50 cm et 20 cm autour du Dellec, bathymétrie EMODnet, courbure de la Terre (les navires lointains passent sous l'horizon).
@@ -401,6 +405,9 @@ Règles qui évitent les régressions :
 - **Drone** : micro catamaran de 0,92 m, deux propulseurs en différentiel, 5 nœuds au plus (2,6 m/s). Il épouse chaque vague. La caméra est sur un petit mât, à environ 45 cm de l'eau : les crêtes masquent l'horizon par moments, comme en vrai.
 - **Caméra** : non stabilisée par défaut, exposition automatique, halo, distorsion en barillet, aberration chromatique, vignettage, réponse film AgX, bruit de capteur ; gouttes sur le dôme quand une vague touche l'avant, film d'eau quand elle le recouvre ; buée réglable.
 - **Pluie** : gouttes en traînées poussées par le vent, impacts sur la mer, visibilité réduite, côte mouillée, gouttes qui coulent sur le dôme.
+
+  ![Grain : gouttes sur le dôme de la caméra, la chaîne suit encore le chalutier](docs/au-large-grain.jpg)
+
 - **Trafic et AIS** : navires simulés, avec MMSI, nom, type, cap et vitesse, envoyés à chaque image.
 - **Performances** : sur un MacBook Air M4, environ 12 ms de calcul par image en 1075×1053 et 12 à 13 ms en 2,2 Mpx ; pendant la patrouille, 60 images/s affichées, environ 25 images/s envoyées à la chaîne, qui en traite environ 15 avec `--double-lecture` (Chrome sans fenêtre, 17/12/2026). La résolution baisse toute seule sur une machine plus faible (sauf chaîne branchée ou `?dpr=`).
 
