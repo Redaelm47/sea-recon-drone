@@ -1,3 +1,6 @@
+import { marque } from './ui/Passerelle.js';
+import { Embruns } from './fx/Embruns.js';
+import { Travelling } from './sim/Travelling.js';
 import * as THREE from 'three';
 import { OceanFFT } from './ocean/OceanFFT.js';
 import { OceanSurface } from './ocean/OceanSurface.js';
@@ -17,10 +20,18 @@ import { Bridge } from './bridge/Bridge.js';
 import { HUD } from './ui/HUD.js';
 import { MapView } from './ui/MapView.js';
 import { LensDrops } from './fx/LensDrops.js';
-import { Rain } from './fx/Rain.js';
+import { Averse } from './fx/Averse.js';
+import { Reflets } from './ocean/Reflets.js';
 import { Campagne } from './sim/Campagne.js';
 
 const params = new URLSearchParams(location.search);
+if (!params.size) {
+  params.set('scenario', 'large');
+  params.set('view', 'onboard');
+}
+const auLarge = params.get('scenario') === 'large';
+const patrouille = params.get('scenario') === 'patrouille';
+const athDiscret = patrouille || auLarge || params.get('scenario') === 'dellec';
 const DEG = Math.PI / 180;
 
 class App {
@@ -48,7 +59,7 @@ class App {
     this.settings = {
       weather: 'Nuageux', hour: +(params.get('hour') ?? 19.6), month: +(params.get('month') ?? 6),
       wind: 6, windDir: 250, swell: 0.45, clouds: 0.55, haze: 0.35, tide: 0, rain: 0, fog: 0,
-      traffic: 0.6, fov: +(params.get('fov') ?? 50), ev: 0, stabilize: false, lens: true, drops: params.get('drops') !== '0', autoDemo: params.get('demo') === '1',
+      traffic: 0.6, fov: +(params.get('fov') ?? (auLarge ? 33 : athDiscret ? 43 : 50)), ev: auLarge ? .25 : 0, stabilize: athDiscret, lens: true, drops: params.get('drops') !== '0', autoDemo: params.get('demo') === '1',
     };
     this.weatherPresets = {
       Clair: { clouds: 0.32, haze: 0.2, wind: 6, swell: 0.6, cirrus: 0.35 },
@@ -69,13 +80,17 @@ class App {
 
     this.fft = new OceanFFT(r, this.seaParams());
     this.sky = new SkySystem(r);
+    this.sky.uniforms.uMaree={value:0};
     setSkyUniforms(this.sky.uniforms);
     this.ocean = new OceanSurface(this.fft, this.sky);
-    this.fx = new CameraFX(r);
+    this.fx = new CameraFX(r,patrouille && !params.has("campagne"));
     this.sampler = new OceanSampler(r, this.fft);
-    this.wake = new WakeSystem(r);
+    this.wake = new WakeSystem(r, patrouille ? 120 : auLarge ? 320 : 900);
     this.terrain = new Terrain(this.sky);
-    this.rain = new Rain();
+    this.rain = new Averse();
+    this.embruns = new Embruns();
+    this.scene.add(this.embruns.mesh);
+    this.reflets = new Reflets(this.ocean.uniforms);
     this.scene.add(this.sky.background, this.ocean.mesh, this.terrain.group, this.rain.mesh);
 
     this.sunLight = new THREE.DirectionalLight(0xffffff, 1);
@@ -91,16 +106,23 @@ class App {
     this.scene.add(this.usv.group);
     // mode campagne (?campagne=1) : temps simulé, caméra embarquée, scénarios tirés au hasard (src/sim/Campagne.js)
     this.campagne = params.get('campagne') === '1';
-    this.view = this.campagne ? 'onboard' : params.get('view') || 'onboard';
+    this.presentation = patrouille && !this.campagne;
+    this.enAttente = this.presentation;
+    this.view = this.campagne ? 'onboard' : params.get('view') || (this.presentation ? 'chase' : 'onboard');
     this.gimbal = { yaw: (+(params.get('pan') ?? 0)) * DEG, pitch: -0.035 };
-    this.orbit = { yaw: 0.6, pitch: 0.28, dist: 3.2 };
+    this.travelling = new Travelling();
+    this.orbit = { yaw: 0.6, pitch: 0.28, dist: this.presentation ? 2.45 : 3.2 };
     this.free = { yaw: 0, pitch: 0, pos: new THREE.Vector3() };
     this.keys = new Set();
     this.time = 0;
     this.simSeconds = 0;
     this.lastGT = [];
-    this.detections = [];
     this.bridge = new Bridge(params.get('ws') || 'ws://127.0.0.1:8765');
+    if (+params.get('ia_fps') > 0) this.bridge.fps = +params.get('ia_fps');
+    // Champ horizontal (degrés) de la caméra que voit la chaîne IA, quand l'écran montre plus large : scénario
+    // (ai_hfov) ou ?ia_fov=70 ; 0 = la chaîne voit l'image affichée.
+    this.iaHfov = +(params.get('ia_fov') ?? 0);
+    this.zoomIA = 1;
     this.bridge.onCommand = (m) => this.onCommand(m);
     this.renderSize = { w: 1, h: 1 };
     this.demo = { target: null, since: 0, done: new Set() };
@@ -150,6 +172,10 @@ class App {
       ou.uDemRect.value.copy(this.terrain.far.rect);
       ou.uDemNear.value = this.terrain.near.tex;
       ou.uDemNearRect.value.copy(this.terrain.near.rect);
+      if(this.terrain.dellec) {
+        ou.uSol.value = this.terrain.dellec.tex;
+        ou.uZone.value.copy(this.terrain.dellec.rect);
+      }
       ou.uHasDem.value = 1;
     }
     const start = this.findStart();
@@ -159,7 +185,7 @@ class App {
     this.traffic = new Traffic(this.scene, this.sampler, this.terrain, places);
     this.traffic.density = this.settings.traffic;
     this.applySea(true);
-    if (params.get('ships') !== '0' && !this.campagne) this.traffic.populate({ x: start.x, z: start.z });
+    if (!this.presentation && params.get('ships') !== '0' && !this.campagne) this.traffic.populate({ x: start.x, z: start.z });
     this.hud = new HUD(this);
     this.map = new MapView(this);
     if (params.get('map') === '1') this.map.toggle(true);
@@ -169,7 +195,7 @@ class App {
     this.applyCamera();
     if (params.get('gt') === '1') this.hud.toggleGT();
     if (params.get('ui') === '0') this.hud.toggleHidden();
-    this.bridge.onStatus = () => this.resize();
+    this.bridge.onStatus = () => { this.hud.pistes.pistes.clear(); this.resize(); };
     if (params.get('bridge') === '1' || this.campagne) this.bridge.enable(true);
     if (params.get('scenario')) await this.loadScenario(params.get('scenario'));
     progress(0.9, 'Compilation des shaders');
@@ -241,16 +267,14 @@ class App {
     this.updateSun();
   }
 
-  applyTide() { this.ocean.uniforms.uSeaLevel.value = this.settings.tide; }
+  applyTide() {
+    this.ocean.uniforms.uSeaLevel.value = this.sky.uniforms.uMaree.value = this.settings.tide;
+    if(this.terrain.ready) this.terrain.uniforms.uSeaLevel.value=this.settings.tide;
+  }
 
   applyCamera() {
     const s = this.settings;
     this.fx.exposureBias = s.ev;
-    const f = this.fx.finalMat.uniforms;
-    f.uGrain.value = s.lens ? 0.14 : 0;
-    f.uCA.value = s.lens ? 0.0035 : 0;
-    f.uDistort.value = s.lens ? 0.06 : 0;
-    f.uVignette.value = s.lens ? 0.55 : 0.2;
   }
 
   updateSun() {
@@ -279,6 +303,8 @@ class App {
   /** l'opérateur prend la main (ou la rend au pilote automatique) */
   setManual(on) {
     const u = this.usv;
+    if (on && this.view === 'travelling') this.setView('onboard');
+    if (on && this.vueLaterale) this.recentrer();
     this.operatorOverride = on; // tant que l'opérateur a la main, le pipeline ne pilote plus
     if (on) {
       if (u.mode !== 'manual') this._prevMode = u.mode;
@@ -330,18 +356,40 @@ class App {
     if (u.mode !== 'manual' && u.mode !== 'heading' && u.mode !== 'mission') { u.mode = 'heading'; u.target = null; }
     u.cmdHeading = h;
     this.free.pos.x += dx; this.free.pos.z += dz;
+    if (this.hud) {
+      this.setView('onboard'); this.recentrer();
+      this.hud.commandes(false);
+    }
     this._chaseInit = false;
     this.drops.drops.length = 0;
     this.demo.target = null;
     this.traffic.recentre({ x, z });
+    if (this.hud && this.time>0 && !this.campagne) {
+      this.usv.mode = 'manual'; this.operatorOverride = true; this.usv.target = null;
+    }
   }
 
   /** Scénario rejouable : public/scenarios/<nom>.json (météo, heure, drone et sa route, navires). */
   async loadScenario(name) {
     const sc = await fetch(`scenarios/${encodeURIComponent(name)}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     if (!sc) { console.warn(`scénario introuvable : ${name}`); return null; }
+    const vue = this.view;
     this.appliquerScenario(sc);
-    this.hud?.alert(sc.title || 'Scénario', sc.description || '', 6000);
+    this.setView(vue);
+    if (name === 'iroise' || name === 'dellec' || name === 'large' || name === 'patrouille') {
+      this.meteoInitiale = { weather: sc.weather, hour: sc.hour, month: sc.month, wind: sc.wind, swell: sc.swell,
+        clouds: sc.clouds, haze: sc.haze, rain: 0, fog: 0 };
+    }
+    if (name === 'patrouille') { this.gimbal.pitch = .025; } else if (name === 'large') {
+      // Navigation parallèle, caméra embarquée orientée sur tribord.
+      this.gimbal.yaw = Number(params.get('pan') ?? 93)*DEG;
+      this.gimbal.pitch = .032;
+      this.vueLaterale = !params.has('pan');
+    } else if (name === 'dellec' && !this.campagne) {
+      this.usv.cmdSpeed = 0;
+      this.gimbal.pitch = .035;
+      this.hud.alert('Le Dellec', 'Flèches pour piloter · C carte · I commandes', 5200);
+    } else if (name !== 'iroise') this.hud?.alert(sc.title || 'Scénario', sc.description || '', 6000);
     return sc;
   }
 
@@ -349,11 +397,16 @@ class App {
   appliquerScenario(sc) {
     const s = this.settings;
     if (sc.weather && this.weatherPresets[sc.weather]) this.applyWeather(sc.weather);
-    for (const k of ['hour', 'month', 'wind', 'windDir', 'swell', 'clouds', 'haze', 'rain', 'fog', 'tide']) if (sc[k] !== undefined) s[k] = sc[k];
-    this.applyAtmosphere(); this.applySea(); this.updateSun(); this.applyTide();
+    for (const k of ['hour', 'month', 'wind', 'windDir', 'swell', 'clouds', 'haze', 'rain', 'fog', 'tide', 'ev']) if (sc[k] !== undefined) s[k] = sc[k];
+    if (sc.fov !== undefined && !params.get('fov')) s.fov = sc.fov;   // champ de vision vertical, en degrés
+    if (sc.ai_hfov !== undefined && !params.has('ia_fov')) this.iaHfov = +sc.ai_hfov;
+    this.applyAtmosphere(); this.applySea(); this.updateSun(); this.applyTide(); this.applyCamera();
     if (sc.auto_traffic === false) { this.traffic.auto = false; this.traffic.clearAuto(); }
     const d = sc.drone || {};
     if (d.lat !== undefined) { const p = this.fromLatLon(d.lat, d.lon); this.teleport(p.x, p.z, (d.heading_deg ?? 0) * DEG); }
+    if (d.speed_kn != null) {
+      this.usv.cmdSpeed = this.usv.u = THREE.MathUtils.clamp(d.speed_kn/1.944,0,this.usv.maxSpeed);
+    }
     if (d.patrol_kn) this.usv.patrolSpeed = Math.min(d.patrol_kn / 1.944, this.usv.maxSpeed);
     if (d.route?.length) this.usv.startMission(d.route.map(([lat, lon]) => this.fromLatLon(lat, lon)), d.loop !== false);
     for (const v of sc.ships || []) {
@@ -367,15 +420,29 @@ class App {
   }
 
   approach(v) {
+    if (this.vueLaterale) this.recentrer();
     this.usv.target = v;
     this.usv.mode = 'approach';
     this.hud.alert(`Approche de ${v.spec.name}`, v.spec.label);
+  }
+
+  lancerPatrouille() {
+    if (!this.enAttente || (this.bridge.enabled && this.bridge.status !== 'connected')) return;
+    this.enAttente = false;
+    this.operatorOverride = false;
+    this.usv.resumeMission();
+    this.setView('onboard');
+    this.gimbal.yaw=0;
+    this.gimbal.pitch=.025;
+    this.hud.commandes(false);
+    this.hud.patrouille.actualiser();
   }
 
   onCommand(m) {
     const u = this.usv;
     const pilotage = ['cmd', 'heading', 'goto', 'approach', 'stop', 'mission', 'route'].includes(m.type);
     if (pilotage && this.operatorOverride) return;
+    if (pilotage && this.vueLaterale) this.recentrer();
     switch (m.type) {
       case 'cmd': u.mode = 'manual'; u.throttle = THREE.MathUtils.clamp(m.throttle ?? u.throttle, -0.4, 1); u.rudder = THREE.MathUtils.clamp(m.rudder ?? u.rudder, -1, 1); break;
       case 'heading': u.mode = 'external'; u.cmdHeading = (m.heading_deg ?? 0) * DEG; u.cmdSpeed = m.speed_mps ?? (m.speed_kn ?? 0) / 1.944; break;
@@ -387,7 +454,9 @@ class App {
       }
       case 'stop': u.mode = 'heading'; u.cmdHeading = u.heading; u.cmdSpeed = 0; break;
       // reprise de la route (fin d'approche) ; sans route, le drone garde son cap
-      case 'mission': if (!u.resumeMission()) { u.mode = 'heading'; u.cmdHeading = u.heading; u.cmdSpeed = m.speed_mps ?? 1; } break;
+      case 'mission':
+        if (u.route.length) this.hud.patrouille.reprise=this.time+3;
+        if (!u.resumeMission()) { u.mode = 'heading'; u.cmdHeading = u.heading; u.cmdSpeed = m.speed_mps ?? 1; } break;
       case 'route': {
         const pts = (m.points || []).map((p) => (p.lat !== undefined ? this.fromLatLon(p.lat, p.lon) : { x: p.x, z: p.z }));
         if (m.speed_mps) u.patrolSpeed = Math.min(m.speed_mps, u.maxSpeed);
@@ -397,35 +466,71 @@ class App {
       case 'manual': this.setManual(m.on !== false); break;
       // alerte complète avec plaque : carte animée envoyée à la station sol ; sinon (partielle, ancien format) : bandeau
       case 'alert':
+        if (athDiscret) {
+          this.hud.patrouille.lire(m);
+          if(this.presentation && m.complete===false && !m.immatriculation)
+            this.hud.alert('Lecture incomplète',m.raison || 'Plaque non confirmée',2400,true);
+          break;
+        }
         this.hud.chain.alert(m);
         if (m.complete === true && m.immatriculation && this.hud.identified(m)) break;
         this.hud.alert(m.text || 'Alerte', m.detail || '', m.duration_ms || 5000, m.complete === false);
         break;
-      case 'detections': this.detections = m.boxes || []; this.detT = performance.now(); this.hud.chain.detections(this.detections); break;
+      case 'detections': {
+        let boites = Array.isArray(m.boxes) ? m.boxes : [];
+        if (this.zoomIA !== 1) boites = boites.map((b) => this.boiteVersEcran(b));
+        if (this.view === 'onboard') this.hud.pistes.recevoir(boites, performance.now(), m.camera_yaw_rad);
+        if (!athDiscret) this.hud.chain.detections(boites);
+        break;
+      }
       default: break;
     }
   }
 
+  recentrer() {
+    this.vueLaterale = false;
+    this.gimbal.yaw = 0;
+    this.gimbal.pitch = auLarge ? .012 : -.035;
+  }
+
   bindInput() {
     addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT') return;
+      if (e.target.tagName === 'INPUT' && e.code !== 'Escape') return;
+      if (e.target.tagName === 'BUTTON' && e.code === 'Space') return;
       const k = e.code;
       if (this.map?.open) {
         if (k === 'KeyC') this.map.toggle(false);
         else if (this.map.onKey(e)) e.preventDefault();
         return;
       }
-      if (k === 'KeyC') { this.map.toggle(true); return; }
+      if (k === 'Enter' && !e.repeat && this.enAttente) {
+        e.preventDefault(); this.lancerPatrouille(); return;
+      }
+      if (k === 'Escape') { this.hud.commandes(false); return; }
+      if (k === 'KeyI' && !e.repeat) { this.hud.commandes(); return; }
+      if (k === 'KeyC') { this.hud.panneau(null); this.map.toggle(true); return; }
       this.keys.add(e.code);
+      if (this.view === 'travelling' && k.startsWith('Arrow')) this.setManual(true);
       if (k === 'Digit1') this.setView('onboard');
       if (k === 'Digit2') this.setView('chase');
       if (k === 'Digit3') this.setView('free');
+      if (k === 'Digit4' && !this.campagne) this.setView('travelling');
+      if (k === 'KeyR' && !e.repeat && this.meteoInitiale && !this.campagne) {
+        const temps = ['Couchant', 'Pluie', 'Grain', 'Clair'];
+        const suivant = temps[(temps.indexOf(this.settings.weather)+1)%temps.length];
+        this.settings.hour = suivant === 'Clair' ? 16 : 18;
+        if (suivant === this.meteoInitiale.weather) {
+          Object.assign(this.settings, this.meteoInitiale);
+          this.applyAtmosphere(); this.applySea(); this.updateSun();
+        } else this.applyWeather(suivant);
+        this.hud.syncSliders();
+      }
       if (k === 'KeyH') this.hud.toggleHidden();
       if (k === 'KeyB') this.hud.toggleGT();
       if (k === 'KeyF') this.toggleFullscreen();
       if (k === 'KeyP') this.wantShot = true;
-      if (k === 'KeyM') this.setManual(this.usv.mode !== 'manual');
-      if (k === 'Space') { this.usv.mode = 'heading'; this.usv.target = null; this.usv.cmdHeading = this.usv.heading; this.usv.cmdSpeed = 0; e.preventDefault(); }
+      if (k === 'KeyM' && !e.repeat) this.setManual(this.usv.mode !== 'manual');
+      if (k === 'Space') { if (this.vueLaterale) this.recentrer(); this.operatorOverride = true; this.usv.mode = 'manual'; this.usv.throttle = 0; this.usv.rudder = 0; this.usv.u = 0; this.usv.target = null; this.usv.cmdHeading = this.usv.heading; this.usv.cmdSpeed = 0; e.preventDefault(); }
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     let drag = false;
@@ -435,16 +540,21 @@ class App {
       if (!drag) return;
       const dx = e.movementX * 0.0035, dy = e.movementY * 0.0035;
       if (this.view === 'onboard') {
+        this.vueLaterale = false;
         this.gimbal.yaw = THREE.MathUtils.clamp(this.gimbal.yaw + dx, -2.6, 2.6);
         this.gimbal.pitch = THREE.MathUtils.clamp(this.gimbal.pitch - dy, -0.6, 0.5);
+      } else if (this.view === 'travelling') {
+        this.travelling.azimut += dx / DEG;
+        this.travelling.elevation = THREE.MathUtils.clamp(this.travelling.elevation + dy, -.1, 1.8);
       } else if (this.view === 'chase') {
         this.orbit.yaw += dx; this.orbit.pitch = THREE.MathUtils.clamp(this.orbit.pitch + dy, -0.05, 1.3);
       } else {
         this.free.yaw += dx; this.free.pitch = THREE.MathUtils.clamp(this.free.pitch - dy, -1.5, 1.5);
       }
     });
-    this.canvas.addEventListener('dblclick', () => { this.gimbal.yaw = 0; this.gimbal.pitch = -0.035; });
+    this.canvas.addEventListener('dblclick', () => this.recentrer());
     this.canvas.addEventListener('wheel', (e) => {
+      if (this.view === 'travelling') this.travelling.zoom = THREE.MathUtils.clamp(this.travelling.zoom * (e.deltaY > 0 ? 1.08 : .93), .63, 5);
       if (this.view === 'chase') this.orbit.dist = THREE.MathUtils.clamp(this.orbit.dist * (e.deltaY > 0 ? 1.1 : 0.9), 1.5, 600);
     }, { passive: true });
   }
@@ -456,6 +566,7 @@ class App {
       this.free.yaw = Math.atan2(d.x, -d.z); this.free.pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
     }
     if (v === 'chase') this._chaseInit = false;
+    this.hud?.pistes.pistes.clear();
     this.view = v;
   }
 
@@ -469,6 +580,7 @@ class App {
     const left = k.has('ArrowLeft') || (!freeView && (k.has('KeyA') || k.has('KeyQ')));
     const right = k.has('ArrowRight') || (!freeView && k.has('KeyD'));
     if (up || down || left || right) {
+      if (this.view === 'travelling') this.setView('onboard');
       if (u.mode !== 'manual') this.setManual(true);
       if (up) u.throttle = Math.min(1, u.throttle + dt * 0.5);
       if (down) u.throttle = Math.max(-0.4, u.throttle - dt * 0.5);
@@ -522,11 +634,13 @@ class App {
   updateCamera(dt) {
     const cam = this.camera, u = this.usv;
     cam.fov = this.settings.fov;
+    u.spec.tourelle.rotation.set(0,-this.gimbal.yaw,this.gimbal.pitch,'YXZ');
+    if (this.view === 'travelling' && !this.traffic.vessels.length) this.setView('onboard');
     if (this.view === 'onboard') {
       u.group.updateMatrixWorld(true);
       const m = u.spec.mount.matrixWorld;
       const pos = new THREE.Vector3().setFromMatrixPosition(m);
-      const q = new THREE.Quaternion().setFromRotationMatrix(m);
+      const q = new THREE.Quaternion().setFromRotationMatrix(u.group.matrixWorld);
       // the mount looks along the boat's +x, a camera looks along its -z
       let qc = q.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0)));
       if (this.settings.stabilize) {
@@ -540,7 +654,10 @@ class App {
       cam.position.copy(pos);
       cam.position.y = Math.max(cam.position.y, u.waterY + 0.07);
       cam.quaternion.copy(qc);
-      cam.near = 0.02;
+      cam.near = 0.035;
+    } else if (this.view === 'travelling') {
+      if (!this.traffic.vessels.includes(this.sujet)) this.sujet = this.traffic.vessels[0];
+      this.travelling.update(cam, this.sujet, dt, this.settings.tide);
     } else if (this.view === 'chase') {
       const o = this.orbit;
       const yaw = u.heading + Math.PI + o.yaw;
@@ -563,13 +680,14 @@ class App {
 
   adaptResolution(dt) {
     // dynamic resolution: keep the simulator fluid on any machine (not while the AI chain gets fixed-size frames)
-    if (params.get('dpr') || this.bridge.enabled) return;
+
     this._fpsAcc = (this._fpsAcc || 0) + dt;
     this._fpsN = (this._fpsN || 0) + 1;
     if (this._fpsAcc < 1.5) return;
     const fps = this._fpsN / this._fpsAcc;
     this._fpsAcc = 0; this._fpsN = 0;
     this.fps = fps;
+    if (params.get('dpr') || this.bridge.enabled) return;
     const old = this.scale;
     if (fps < 38) this.scale = Math.max(0.5, this.scale * (fps < 28 ? 0.8 : 0.92));
     else if (fps > 57 && this.scale < 1) this.scale = Math.min(1, this.scale * 1.08);
@@ -584,11 +702,26 @@ class App {
     const cam = (params.get('cam') || '2028x1520').split('x').map(Number); // IMX500 default mode in camera_pi.py
     let rect = { x: 0, y: 0, w: innerWidth, h: innerHeight };
     if (this.bridge.enabled) {
-      [w, h] = cam;
+      if (params.get('cam') === 'ecran' && !this.campagne) {
+        // Démonstration plein cadre, avec un budget proche de 1280 × 960.
+        const ratio = Math.min(2.4, Math.max(.5, innerWidth / innerHeight));
+        h = 2 * Math.round(Math.sqrt(1228800 / ratio) / 2);
+        w = 2 * Math.round(h * ratio / 2);
+      } else [w, h] = cam;
+      this.hud?.pistes.pistes.clear();
       const k = Math.min(innerWidth / w, innerHeight / h);
       rect = { w: w * k, h: h * k, x: (innerWidth - w * k) / 2, y: (innerHeight - h * k) / 2 };
     }
     this.viewRect = rect;
+    // Sur les écrans 16:10, ancrer les commandes à l'image de la caméra.
+    if (this.presentation) {
+      const ui=this.hud?.root;
+      if (ui) {
+        const marge=Math.min(0.13*innerHeight, Math.max(0,rect.y));
+        ui.style.top=marge+'px';
+        ui.style.height=(innerHeight-2*marge)+'px';
+      }
+    }
     Object.assign(this.canvas.style, { left: rect.x + 'px', top: rect.y + 'px', width: rect.w + 'px', height: rect.h + 'px' });
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
@@ -596,6 +729,8 @@ class App {
     this.camera.updateProjectionMatrix();
     this.fx.setSize(w, h);
     this.sky.resize(w, h);
+    this.reflets.resize(w, h);
+    this.dernierReflet=0;
     this.renderSize = { w, h };
   }
 
@@ -609,13 +744,11 @@ class App {
       .slice(0, 8);
     list.forEach(({ v }, i) => {
       const f = v.forward;
+      u.uVitesse.value[i] = Math.abs(v.speed || 0);
       u.uShipShadow.value[i].set(v.pos.x, v.pos.y, (v.spec.air ?? 5) * 0.6);
       u.uShipShadowDir.value[i].set(f.x, f.y, v.L * 0.5, v.B * 0.5);
     });
     u.uShipShadowCount.value = list.length;
-    // the catamaran drone has open water between its floats: no dry zone
-    u.uDry.value.set(1e7, 1e7, 1, 0);
-    u.uDryExt.value.set(1, 1);
   }
 
   frame(dt) {
@@ -634,6 +767,17 @@ class App {
   /** Physique et pilotage, sans rien dessiner : le mode campagne l'appelle à pas fixe. */
   simuler(dt) {
     this.time += dt;
+    if (this.enAttente) {
+      // La houle anime les coques, sans avancer la mission ni alimenter l'IA.
+      this.usv.update(dt,this.terrain,true);
+      for (const v of this.traffic.vessels) {
+        const externe=v.externalMotion;
+        v.externalMotion=true;
+        v.update(dt);
+        v.externalMotion=externe;
+      }
+      return;
+    }
     this.simSeconds += dt;
     this.pollGamepad(dt);
     this.manualControl(dt);
@@ -652,14 +796,19 @@ class App {
     // full-screen map: the simulation goes on, the 3D view is not drawn (unless the AI chain needs frames)
     if (this.map?.open) {
       this.map.draw(dt);
-      if (this.bridge.status !== 'connected') return false;
+      if (this.enAttente || this.view !== 'onboard' || this.bridge.status !== 'connected') return false;
     }
     this.terrain.update(this.camera, sea);
 
-    const emit = [];
-    this.usv.wakeEmitters(emit);
-    for (const v of this.traffic.vessels) v.wakeEmitters(emit);
-    this.wake.update(dt, this.time, this.camera.position, emit);
+    this.dtSillage=(this.dtSillage || 0)+dt;
+    if (!this.presentation || this.dtSillage>=.031 || !this.sillagePret) {
+      const emit = [];
+      this.usv.wakeEmitters(emit);
+      for (const v of this.traffic.vessels) v.wakeEmitters(emit);
+      this.wake.update(this.dtSillage, this.time, this.camera.position, emit);
+      this.dtSillage=0;
+      this.sillagePret=true;
+    }
     const ou = this.ocean.uniforms;
     ou.uWake.value = this.wake.texture;
     ou.uWakeRect.value.copy(this.wake.rect);
@@ -669,6 +818,10 @@ class App {
     const windTo = (s.windDir + 180) * DEG;
     const env = this.sky.update(dt, this.camera, { cloudWind: new THREE.Vector2(Math.sin(windTo), -Math.cos(windTo)).multiplyScalar(s.wind * 0.0012) });
     if (env) this.scene.environment = env;
+    // Au soleil rasant, la lumière indirecte de la mer débouche le flanc à l'ombre.
+    if (auLarge) this.scene.environmentIntensity = 1 + .95 * (1 - s.rain)
+      * THREE.MathUtils.smoothstep(this.sunPos.elevation, -2, 2)
+      * (1 - THREE.MathUtils.smoothstep(this.sunPos.elevation, 6, 18));
     const su = this.sky.uniforms.uSunDir.value;
     this.sunLight.position.copy(this.camera.position).addScaledVector(su, 800);
     this.sunLight.target.position.copy(this.camera.position);
@@ -680,28 +833,53 @@ class App {
     // drops on the camera dome
     this.drops.update(dt, this.view === 'onboard' ? this.usv.splash : 0, s.wind, s.drops && this.view === 'onboard', s.rain);
     const lum = Math.max(this.fx.avgLum, 0.02);
-    const windTo2 = (s.windDir + 180) * DEG;
-    this.rain.update(dt, this.camera, s.rain, windTo2, s.wind, new THREE.Vector3(lum, lum * 1.02, lum * 1.05), this.renderSize.h);
+    ou.uVent.value.set(Math.sin(windTo), -Math.cos(windTo));
+    this.embruns.update(this, dt, windTo);
+    this.rain.update(this.time, s.rain, windTo, s.wind, lum, this.renderSize.h, sea);
     const fu = this.fx.finalMat.uniforms;
     fu.uDropCount.value = this.drops.fill(fu.uDrops.value, this.renderSize.w / this.renderSize.h);
     fu.uWash.value = this.drops.wash;
     // rain on the dome and condensation (buée) only exist for the onboard camera
     const onboard = this.view === 'onboard';
+    fu.uGrain.value = s.lens ? (onboard ? .042 : .022) : 0;
+    fu.uDistort.value = s.lens && onboard ? .012 : 0;
+    fu.uCA.value = s.lens && onboard ? .001 : 0;
+    fu.uVignette.value = s.lens && onboard ? .32 : .17;
     fu.uRainLens.value = onboard && s.drops ? s.rain : 0;
     fu.uFog.value = onboard ? s.fog : 0;
 
     const r = this.renderer;
+    // Le miroir garde sa propre matrice. Une image sur deux suffit tant que
+    // le regard ne pivote pas rapidement. Les pentes sont animées à chaque image.
+    const miroir=this.reflets;
+    if (!this.presentation || !this.dernierReflet || this.time-this.dernierReflet>=.031 ||
+        this.positionReflet.distanceToSquared(this.camera.position)>.25 ||
+        Math.abs(miroir.camera.position.y+this.camera.position.y-2*sea)>.14 ||
+        this.orientationReflet.angleTo(this.camera.quaternion)>.014) {
+      miroir.render(this, sea);
+      this.dernierReflet=this.time;
+      (this.positionReflet ??= new THREE.Vector3()).copy(this.camera.position);
+      (this.orientationReflet ??= new THREE.Quaternion()).copy(this.camera.quaternion);
+    }
     // ship shadows only matter close to the camera: refresh them every other frame
-    r.shadowMap.needsUpdate = (this._shadowTick = (this._shadowTick || 0) + 1) % 2 === 0;
+    // Décaler les ombres par rapport au miroir pour lisser la charge du GPU.
+    r.shadowMap.needsUpdate = this.presentation
+      ? this.dernierReflet!==this.time || !this.ombresT || this.time-this.ombresT>=.048
+      : (this._shadowTick = (this._shadowTick || 0) + 1) % 2 === 0;
+    if (r.shadowMap.needsUpdate) this.ombresT=this.time;
+    // La chaîne IA voit le champ de la vraie caméra : image à part, dessinée juste avant la vue affichée.
+    const fovIA = this.view === 'onboard' && !this.campagne && !this.enAttente ? this.fovIA() : 0;
+    if (fovIA && this.bridge.pret(performance.now(), 2)) this.envoyerVueIA(fovIA, sea);
     r.setRenderTarget(this.fx.target);
     r.clear();
     r.render(this.scene, this.camera);
     this.fx.render(dt, this.time);
 
     const { w, h } = this.renderSize;
-    this.lastGT = computeGroundTruth(this.camera, this.traffic.vessels, this.terrain, w, h, sea);
-    if (this.detT && performance.now() - this.detT > 1500) this.detections = [];
-    this.hud.drawOverlay(this.lastGT, this.detections);
+    const calculerGT = () => computeGroundTruth(this.camera, this.traffic.vessels, this.terrain, w, h, sea);
+    const gtVisible = this.campagne || s.autoDemo || this.hud.showGT || this.hud.ouvert==='ais';
+    if (gtVisible) this.lastGT = calculerGT();
+    this.hud.drawOverlay(this.lastGT);
     this.hud.update(dt);
     if (this.wantShot) {
       this.wantShot = false;
@@ -711,8 +889,64 @@ class App {
       a.click();
     }
     // la chaîne ne reçoit que l'image de la caméra embarquée : en vue poursuite ou libre, elle verrait le drone lui-même
-    if (this.view === 'onboard' && !this.campagne) this.bridge.maybeSend(this.canvas, performance.now(), () => this.frameMeta());
+    if (this.view === 'onboard' && !this.campagne && !this.enAttente && !fovIA) this.bridge.maybeSend(this.canvas, performance.now(), () => {
+      if (!gtVisible) this.lastGT = calculerGT();
+      this.zoomIA = 1;
+      return this.frameMeta();
+    });
     return true;
+  }
+
+  /** Champ vertical (degrés) de l'image propre à la chaîne IA, ou 0 si elle voit l'image affichée. */
+  fovIA() {
+    if (!(this.iaHfov > 0)) return 0;
+    const v = 2 * Math.atan(Math.tan(this.iaHfov * DEG / 2) / this.camera.aspect) / DEG;
+    return v < this.camera.fov - 0.5 ? v : 0;
+  }
+
+  /**
+   * La vraie caméra (IMX500) couvre environ 70° en largeur. Quand l'écran montre un champ plus large, la chaîne reçoit
+   * quand même l'image de la vraie caméra : même pose, même objectif et même exposition, champ plus étroit, donc des
+   * navires aussi gros en pixels que sur le drone. Dessinée dans le canevas, copiée par le pont, puis recouverte par la
+   * vue affichée dans la même image : l'écran ne la montre jamais. La mer, le relief, le miroir et les ombres préparés
+   * pour la vue large servent tels quels ; les nuages (calculés à l'écran) sont relus au bon endroit.
+   */
+  envoyerVueIA(fov, sea) {
+    const cam = this.camera, r = this.renderer;
+    const fond = this.sky.background.material.uniforms;
+    const focale = this.embruns.mesh.material.uniforms.focale;
+    const ecran = cam.fov, focaleEcran = focale.value;
+    const zoom = Math.tan(fov * DEG / 2) / Math.tan(ecran * DEG / 2);
+    cam.fov = fov;
+    cam.updateProjectionMatrix();
+    try {
+      fond.uInvProj.value.copy(cam.projectionMatrixInverse);
+      fond.uZoomNuages.value = zoom;
+      focale.value = this.renderSize.h * cam.projectionMatrix.elements[5] * .5;
+      r.setRenderTarget(this.fx.target);
+      r.clear();
+      r.render(this.scene, cam);
+      this.fx.render(0, this.time, false);
+      const { w, h } = this.renderSize;
+      this.lastGT = computeGroundTruth(cam, this.traffic.vessels, this.terrain, w, h, sea);
+      const meta = this.frameMeta();
+      this.zoomIA = zoom;
+      this.bridge.maybeSend(this.canvas, performance.now(), () => meta);
+    } finally {
+      cam.fov = ecran;
+      cam.updateProjectionMatrix();
+      fond.uInvProj.value.copy(cam.projectionMatrixInverse);
+      fond.uZoomNuages.value = 1;
+      focale.value = focaleEcran;
+    }
+  }
+
+  /** Boîte de la chaîne (image de la caméra IA) ramenée dans l'image affichée, plus large, autour du centre. */
+  boiteVersEcran(b) {
+    if (!b || !Array.isArray(b.bbox) || b.bbox.length !== 4) return b;
+    const { w, h } = this.renderSize, k = this.zoomIA;
+    const [x0, y0, x1, y1] = b.bbox;
+    return { ...b, bbox: [w / 2 + (x0 - w / 2) * k, h / 2 + (y0 - h / 2) * k, w / 2 + (x1 - w / 2) * k, h / 2 + (y1 - h / 2) * k] };
   }
 
   frameMeta() {
@@ -746,7 +980,7 @@ class App {
 // --------------------------------------------------------------------- boot
 const loading = document.createElement('div');
 loading.id = 'loading';
-loading.innerHTML = '<div style="text-align:center"><div class="t">Iroise</div><div class="s">Préparation de la scène</div><div class="bar"><i></i></div></div>';
+loading.innerHTML = `<div class="attente">${marque}<div class="t">Iroise</div><div class="s">Préparation de la scène</div><div class="bar"><i></i></div></div>`;
 document.body.appendChild(loading);
 const progress = (p, label) => { loading.querySelector('i').style.width = `${p * 100}%`; loading.querySelector('.s').textContent = label; };
 

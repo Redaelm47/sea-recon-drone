@@ -1,0 +1,12 @@
+{
+  "title": "En mer d’Iroise",
+  "description": "Navigation de conserve au couchant, caméra du drone sur tribord.",
+  "weather": "Couchant", "hour": 21.76, "month": 6,
+  "wind": 5.7, "windDir": 242, "swell": 0.42, "clouds": 0.44, "haze": 0.27,
+  "auto_traffic": false,
+  "drone": { "lat": 48.3045312803, "lon": -4.6989518175, "heading_deg": 193, "speed_kn": 5 },
+  "ships": [
+    { "kind": "trawler", "model": "trawler-breton.glb", "name": "BR 521347", "x": -10324.36, "z": 4494.38, "heading_deg": 193, "speed_kn": 5 },
+    { "kind": "sailboat", "model": "sailboat-sloop.glb", "name": "Ar Vag", "x": -10630, "z": 4535, "heading_deg": 18, "speed_kn": 3.6 }
+  ]
+}

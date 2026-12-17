@@ -1,3 +1,4 @@
+import { construireRivage } from './Rivage.js';
 import * as THREE from 'three';
 import { atmoParsGLSL } from '../sky/atmosphereGLSL.js';
 import { cloudParsGLSL } from '../sky/cloudsGLSL.js';
@@ -44,6 +45,8 @@ attribute vec3 aChunk;
 attribute float aSkirt;
 uniform sampler2D uDemFar;
 uniform sampler2D uDemNear;
+uniform sampler2D uSol;
+uniform vec4 uZone;
 uniform vec4 uFarRect;
 uniform vec4 uNearRect;
 uniform float uCurv;
@@ -56,6 +59,9 @@ float demH(vec2 xz) {
   vec2 nu = (xz - uNearRect.xy) / uNearRect.zw;
   float e = min(min(nu.x, nu.y), min(1.0 - nu.x, 1.0 - nu.y));
   if (e > 0.0) h = mix(h, textureLod(uDemNear, nu, 0.0).r, smoothstep(0.0, 0.015, e));
+  vec2 zone = (xz-uZone.xy)/uZone.zw;
+  if (all(greaterThanEqual(zone,vec2(0.))) && all(lessThan(zone,vec2(1.))))
+    h = textureLod(uSol,zone,0.).r;
   return h;
 }
 
@@ -77,8 +83,11 @@ ${atmoParsGLSL}
 ${cloudParsGLSL}
 uniform sampler2D uDemFar;
 uniform sampler2D uDemNear;
+uniform sampler2D uSol;
+uniform vec4 uZone;
 uniform sampler2D uOrthoFar;
 uniform sampler2D uOrthoNear;
+uniform sampler2D uPhoto;
 uniform vec4 uFarRect;
 uniform vec4 uNearRect;
 uniform vec2 uFarTexel;
@@ -117,6 +126,14 @@ void main() {
     N = normalize(mix(N, Nn, wN));
     albedo = mix(albedo, texture(uOrthoNear, nu).rgb, wN);
   }
+  vec2 local = (vXZ-uZone.xy)/uZone.zw;
+  float limite = min(min(local.x,local.y),min(1.-local.x,1.-local.y));
+  float detail = smoothstep(0.,.025,limite);
+  if(limite>0.) {
+    vec3 nSol = demNormal(uSol,local,vec2(1.)/vec2(textureSize(uSol,0)),vec2(.5));
+    N = normalize(mix(N,nSol,detail));
+    albedo = mix(albedo,texture(uPhoto,local).rgb,detail);
+  }
   float hA = vWorld.y - uSeaLevel;
   // orthophotos carry their own shading: flatten it a little before relighting
   float lum = dot(albedo, vec3(0.299, 0.587, 0.114));
@@ -124,13 +141,13 @@ void main() {
   albedo *= 0.85;
   // steep faces: granite cliffs (orthophotos smear on vertical faces)
   float steep = 1.0 - N.y;
-  float n1 = tfbm(vWorld.xz * 0.35 + vWorld.y * 0.2), n2 = tfbm(vec2(vWorld.x + vWorld.z, vWorld.y) * 1.3);
+  float n1 = tfbm(vWorld.xz * 0.35 + vWorld.y * 0.2), n2 = tn(vec2(vWorld.x + vWorld.z, vWorld.y) * 1.3);
   vec3 granite = mix(vec3(0.30, 0.27, 0.24), vec3(0.46, 0.41, 0.36), n1) * (0.75 + 0.45 * n2);
   granite = mix(granite, vec3(0.42, 0.40, 0.18), smoothstep(0.55, 0.75, n2) * 0.35 * step(0.0, hA - 6.0));
   float rock = smoothstep(0.38, 0.62, steep + (n1 - 0.5) * 0.25);
   albedo = mix(albedo, granite, rock);
   // intertidal band: dark wet rock, wrack and barnacles
-  float tidal = smoothstep(3.2, 0.3, hA);
+  float tidal = 1.0 - smoothstep(0.3, 3.2, hA);
   vec3 wet = mix(vec3(0.05, 0.045, 0.03), vec3(0.16, 0.13, 0.07), n2) ;
   albedo = mix(albedo, wet, tidal * 0.85);
   albedo *= 1.0 - 0.28 * uRain; // wet ground is darker
@@ -166,10 +183,15 @@ export class Terrain {
     const far = layerOf('dem_far'), near = layerOf('dem_near');
     const ofar = layerOf('ortho_far'), onear = layerOf('ortho_near');
     const loadDem = async (l) => {
-      const buf = await (await fetch(base + l.file)).arrayBuffer();
+      const reponse = await fetch(base + l.file);
+      if (!reponse.ok) throw new Error(l.file);
+      const buf = l.file.endsWith('.gz') && !reponse.headers.get('content-encoding')
+        ? await new Response(reponse.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+        : await reponse.arrayBuffer();
+      if (buf.byteLength !== l.width*l.height*2) throw new Error('Dimensions invalides '+l.file);
       const i16 = new Int16Array(buf);
       const f32 = new Float32Array(i16.length);
-      for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 10;
+      for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / (l.diviseur || 10);
       let t;
       if (this.floatLinear) {
         t = new THREE.DataTexture(f32, l.width, l.height, THREE.RedFormat, THREE.FloatType);
@@ -200,7 +222,18 @@ export class Terrain {
     this.far = dFar; this.near = dNear;
     // the orthophotos also serve as the satellite layer of the map (same extents as the DEMs)
     this.ortho = { far: { img: oFar.image, rect: dFar.rect }, near: { img: oNear.image, rect: dNear.rect } };
+    let donnees, photo;
+    try {
+      donnees = await (await fetch(base+'dellec.json')).json();
+      [this.dellec,photo] = await Promise.all([loadDem(donnees.dem),loadOrtho(donnees.ortho)]);
+      this.ortho.dellec = {img:photo.image,rect:this.dellec.rect};
+    } catch (e) {
+      console.warn('Tuile du Dellec indisponible, utilisation du relief régional',e);
+    }
     this.uniforms = {
+      uSol: {value:this.dellec?.tex || dNear.tex},
+      uZone: {value:this.dellec?.rect || new THREE.Vector4(1e7,1e7,1,1)},
+      uPhoto: {value:photo || oNear},
       ...this.sky.uniforms,
       uDemFar: { value: dFar.tex }, uDemNear: { value: dNear.tex },
       uOrthoFar: { value: oFar }, uOrthoNear: { value: oNear },
@@ -213,6 +246,7 @@ export class Terrain {
     };
     this.material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: terrainVS, fragmentShader: terrainFS, side: THREE.DoubleSide });
     this._buildChunks();
+    if(this.dellec) this.rivage = construireRivage(this);
     this.ready = true;
     return this;
   }
@@ -228,6 +262,10 @@ export class Terrain {
       const a = d.data[iy * d.w + ix], b = d.data[iy * d.w + ix + 1], c = d.data[(iy + 1) * d.w + ix], e = d.data[(iy + 1) * d.w + ix + 1];
       return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + e * tx) * ty;
     };
+    if (this.dellec) {
+      const local = sample(this.dellec);
+      if (local !== null) return local;
+    }
     const n = this.near && sample(this.near);
     if (n !== null && n !== undefined) return n;
     const f = this.far && sample(this.far);
@@ -240,13 +278,18 @@ export class Terrain {
     this.chunks = [];
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const x0 = r.x + i * CHUNK, z0 = r.y + j * CHUNK;
-      let maxH = -1e9, minH = 1e9;
-      for (let b = 0; b <= 12; b++) for (let a = 0; a <= 12; a++) {
-        const h = this.heightAt(x0 + (a / 12) * CHUNK, z0 + (b / 12) * CHUNK);
-        maxH = Math.max(maxH, h); minH = Math.min(minH, h);
+      const zone=this.dellec?.rect;
+      const local=zone && x0+CHUNK>zone.x && x0<zone.x+zone.z && z0+CHUNK>zone.y && z0<zone.y+zone.w;
+      const taille = local ? CHUNK/8 : CHUNK;
+      for(let x=x0;x<x0+CHUNK;x+=taille) for(let z=z0;z<z0+CHUNK;z+=taille) {
+        let minH=Infinity,maxH=-Infinity;
+        for(let a=0;a<=12;a++) for(let b=0;b<=12;b++) {
+          const h=this.heightAt(x+a*taille/12,z+b*taille/12);
+          minH=Math.min(minH,h); maxH=Math.max(maxH,h);
+        }
+        if(maxH < -4) continue;
+        this.chunks.push({x0:x,z0:z,taille,box:new THREE.Box3(new THREE.Vector3(x,minH-15,z),new THREE.Vector3(x+taille,maxH+30,z+taille))});
       }
-      if (maxH < -4) continue;
-      this.chunks.push({ x0, z0, box: new THREE.Box3(new THREE.Vector3(x0, minH - 15, z0), new THREE.Vector3(x0 + CHUNK, maxH + 30, z0 + CHUNK)) });
     }
     this.meshes = LODS.map((n) => {
       const g = gridGeometry(n);
@@ -269,6 +312,7 @@ export class Terrain {
   update(camera, seaLevel) {
     if (!this.ready) return;
     this.uniforms.uSeaLevel.value = seaLevel;
+    if(this.rivage) this.rivage.visible = Math.hypot(camera.position.x+470,camera.position.z+1020)<2250;
     this._m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this._frustum.setFromProjectionMatrix(this._m);
     const counts = LODS.map(() => 0);
@@ -276,13 +320,17 @@ export class Terrain {
     const cx = camera.position.x, cz = camera.position.z;
     for (const c of this.chunks) {
       if (!this._frustum.intersectsBox(c.box)) continue;
-      const dx = Math.max(c.x0 - cx, 0, cx - (c.x0 + CHUNK));
-      const dz = Math.max(c.z0 - cz, 0, cz - (c.z0 + CHUNK));
+      const dx = Math.max(c.x0 - cx, 0, cx - (c.x0 + c.taille));
+      const dz = Math.max(c.z0 - cz, 0, cz - (c.z0 + c.taille));
       const d = Math.hypot(dx, dz, Math.max(0, camera.position.y - c.box.max.y));
       let l = 0;
-      while (d > LOD_DIST[l]) l++;
+      if(c.taille<CHUNK) l = d<78 ? 0 : d<190 ? 1 : d<390 ? 2 : d<760 ? 3 : 4;
+      else {
+        const eloignement = this.rivage?.visible ? d*1.95 : d;
+        while (eloignement > LOD_DIST[l] && l < LODS.length-1) l++;
+      }
       const k = counts[l]++;
-      arrs[l][k * 3] = c.x0; arrs[l][k * 3 + 1] = c.z0; arrs[l][k * 3 + 2] = CHUNK;
+      arrs[l][k * 3] = c.x0; arrs[l][k * 3 + 1] = c.z0; arrs[l][k * 3 + 2] = c.taille;
     }
     this.meshes.forEach((m, i) => {
       m.geometry.instanceCount = counts[i];

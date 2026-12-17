@@ -1,0 +1,68 @@
+{
+  "title": "Patrouille en mer d’Iroise",
+  "description": "Deux chalutiers sur une route en boucle",
+  "weather": "Coup de vent",
+  "hour": 21.44,
+  "month": 6,
+  "wind": 17,
+  "windDir": 61,
+  "swell": 2.2,
+  "clouds": 0.85,
+  "haze": 0.5,
+  "rain": 0,
+  "fog": 0,
+  "tide": 2.0,
+  "fov": 98,
+  "ev": 1.1,
+  "ai_hfov": 70,
+  "auto_traffic": false,
+  "drone": {
+    "lat": 48.3045312803,
+    "lon": -4.6989518175,
+    "heading_deg": 90,
+    "patrol_kn": 5,
+    "route": [
+      [
+        48.3045312803,
+        -4.6989518175
+      ],
+      [
+        48.3045312803,
+        -4.6978455991
+      ],
+      [
+        48.3053226686,
+        -4.6978455991
+      ],
+      [
+        48.3053226686,
+        -4.6996263409
+      ],
+      [
+        48.3045312803,
+        -4.6996263409
+      ]
+    ],
+    "loop": true
+  },
+  "ships": [
+    {
+      "kind": "trawler",
+      "model": "trawler-breton.glb",
+      "name": "BR 521347",
+      "x": -10178,
+      "z": 4508,
+      "heading_deg": 0,
+      "speed_kn": 0
+    },
+    {
+      "kind": "trawler",
+      "model": "trawler-breton.glb",
+      "name": "GV 384112",
+      "x": -10208,
+      "z": 4372,
+      "heading_deg": 270,
+      "speed_kn": 0
+    }
+  ]
+}

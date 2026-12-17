@@ -1,3 +1,4 @@
+import { dome } from '../fx/Dome.js';
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
@@ -143,59 +144,7 @@ float wh(vec2 p) { return hash(vec3(p, 7.7)); }
 float wn(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(wh(i), wh(i + vec2(1.0, 0.0)), u.x), mix(wh(i + vec2(0.0, 1.0)), wh(i + vec2(1.0, 1.0)), u.x), u.y); }
 
-vec2 rlHash2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
-
-// Raindrops stuck on the dome, one layer of cells (one drop per cell at most). Returns the
-// refraction offset (a drop shows an inverted, magnified piece of the scene) and its coverage.
-vec3 rainBeads(vec2 p, float cell, float t, float density, float seed) {
-  vec2 q = p / cell + seed;
-  vec2 id = floor(q);
-  vec2 f = fract(q) - 0.5;
-  vec2 h = rlHash2(id + seed * 7.13);
-  if (h.x > density) return vec3(0.0);
-  // a drop lands, stays a while, dries; then the cell gets a new one somewhere else
-  float rate = 0.045 + 0.07 * h.y;
-  float cyc = t * rate + h.x * 13.0;
-  float life = fract(cyc);
-  vec2 g = rlHash2(id + floor(cyc) * 1.37 + 3.3);
-  float grow = smoothstep(0.0, 0.02, life) * (1.0 - smoothstep(0.75, 1.0, life));
-  vec2 c = (g - 0.5) * 0.55;
-  float r = (0.13 + 0.3 * g.x * g.x) * grow;
-  vec2 d = f - c;
-  d.y *= 1.0 - 0.22 * clamp(d.y / max(r, 1e-3), -1.0, 1.0); // heavier at the bottom
-  // never a perfect circle
-  float l = length(d) / max(r, 1e-4) * (1.0 + 0.22 * (wn(f * 5.0 + h * 31.0) - 0.5));
-  if (l > 1.0) return vec3(0.0);
-  // the dome is a few cm from the lens: the drop edge is soft, not a sharp bubble outline
-  return vec3(-d * cell * 1.5, smoothstep(1.0, 0.25, l));
-}
-
-// Drops running down the dome, with the wet track they leave (clears the fog)
-vec4 rainRunners(vec2 p, float t, float density, float aspect) {
-  float colW = 0.085;
-  float col = floor(p.x / colW);
-  vec2 h = rlHash2(vec2(col, 17.0));
-  if (h.x > density) return vec4(0.0);
-  float speed = 0.05 + 0.11 * h.y;
-  float cyc = t * speed + h.x * 5.0;
-  float y = 1.25 - fract(cyc) * 1.7;
-  vec2 g = rlHash2(vec2(col, floor(cyc)));
-  float x = (col + 0.3 + 0.4 * g.x) * colW + sin(p.y * 11.0 + g.y * 6.0) * 0.006;
-  float r = 0.009 + 0.012 * g.y;
-  vec2 d = vec2(p.x - x, p.y - y);
-  d.y *= d.y > 0.0 ? 0.55 : 1.15;
-  float l = length(d) / r;
-  vec4 res = vec4(0.0);
-  if (l < 1.0) res = vec4(-d * 1.5, smoothstep(1.0, 0.25, l), 0.0);
-  float above = p.y - y;
-  if (above > 0.0) {
-    float tr = smoothstep(r * 0.75, r * 0.2, abs(p.x - x)) * (1.0 - smoothstep(0.0, 0.45, above));
-    res.w = tr;
-    res.xy += vec2(sin(above * 90.0 + g.x * 9.0), 0.0) * 0.0015 * tr;
-  }
-  return res;
-}
-
+${dome}
 float fogNoise(vec2 p) { return wn(p) * 0.6 + wn(p * 2.3 + 7.1) * 0.4; }
 
 vec3 sceneLod(vec2 uv, float lod) {
@@ -246,20 +195,20 @@ void main() {
   if (uRainLens > 0.0) {
     vec2 pr = vec2(vUv.x * aspect, vUv.y);
     float dens = uRainLens;
-    vec3 L = rainBeads(pr, 0.05, uTime, 0.2 + 0.6 * dens, 0.0);
-    vec3 b2 = rainBeads(pr, 0.03, uTime * 1.2, 0.06 + 0.34 * dens, 4.7);
-    vec3 b3 = rainBeads(pr, 0.1, uTime * 0.8, 0.04 + 0.45 * dens * dens, 9.2);
-    vec4 rn = rainRunners(pr, uTime, 0.15 + 0.7 * dens, aspect);
+    vec3 L = perles(pr*19., uTime*.49, .63*dens);
+    vec3 b2 = perles(pr*42.+8., uTime*.62, .41*dens);
+    vec3 b3 = perles(pr*9.+17., uTime*.36, .34*dens*dens);
+    vec4 rn = filet(vec2(pr.x*9.,pr.y),uTime,.71*dens);
     if (b2.z > L.z) L = b2;
     if (b3.z > L.z) L = b3;
     if (rn.z > L.z) L = rn.xyz;
     track = rn.w;
     rainCov = L.z;
     rim = L.z * (1.0 - L.z) * 4.0 * 0.35;
-    uvD += vec2(L.x / aspect, L.y) * L.z + vec2(rn.x / aspect, rn.y) * track * (1.0 - L.z);
+    uvD += vec2(L.x / aspect, L.y) * L.z + vec2(.002*sin(pr.y*98.),0.) * track * (1.0 - L.z);
   }
   // blur: drops and water film are out of focus, condensation scatters the light
-  float fogAmt = uFog * (0.55 + 0.45 * fogNoise(vUv * vec2(aspect, 1.0) * 2.5 + uTime * 0.01)) * (0.75 + 0.6 * r2);
+  float fogAmt = uFog <= 0. ? 0. : uFog * (0.55 + 0.45 * fogNoise(vUv * vec2(aspect, 1.0) * 2.5 + uTime * 0.01)) * (0.75 + 0.6 * r2);
   fogAmt *= 1.0 - max(rainCov, track * 0.85);       // water running on the dome wipes the fog away
   float wet = uRainLens * 0.35 * (1.0 - rainCov);    // thin film of water between the drops
   float lod = max(max(dropBlur * 2.6, rainCov * 3.2), fogAmt * 2.2 + wet * 1.0);
@@ -300,11 +249,11 @@ void main() {
 }`;
 
 export class CameraFX {
-  constructor(renderer) {
+  constructor(renderer,patrouille=false) {
     this.renderer = renderer;
     this.hdr = new THREE.WebGLRenderTarget(4, 4, {
       type: THREE.HalfFloatType,
-      samples: 4,
+      samples: patrouille ? 0 : 4,
       depthBuffer: true,
       // mipmaps give cheap blur levels for the drops, the water film and the condensation
       generateMipmaps: true,
@@ -346,6 +295,7 @@ export class CameraFX {
   }
 
   setSize(w, h) {
+    if (this.levels.length && this.hdr.width===w && this.hdr.height===h) return;
     this.hdr.setSize(w, h);
     for (const l of this.levels) { l.down.dispose(); l.up.dispose(); }
     this.levels = [];
@@ -383,11 +333,11 @@ export class CameraFX {
     }).catch(() => { this.lumPending = false; });
   }
 
-  render(dt, time) {
+  render(dt, time, mesurer = true) {
     const r = this.renderer;
     const prevAuto = r.autoClear;
     r.autoClear = false;
-    this._measure(dt);
+    if (mesurer) this._measure(dt);
     // exposure adaptation (log-domain, ~1 s), like a camera's AE
     const key = 0.16;
     const target = this.autoExposure ? key / Math.max(this.avgLum, 1e-4) : this.manualExposure;

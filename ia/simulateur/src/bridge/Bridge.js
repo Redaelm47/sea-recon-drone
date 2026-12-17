@@ -8,13 +8,36 @@ export class Bridge {
     this.ws = null;
     this.status = 'off'; // off | connecting | connected
     this.enabled = false;
-    this.fps = 10;
+    // Pas de cadence imposée : une seule capture en vol, rien en attente dans la socket, et la chaîne ne garde que
+    // l'image la plus récente. Elle reçoit donc autant d'images qu'elle peut en traiter (27 img/s en 2048 × 1152 sur
+    // un MacBook Air M4, au lieu de 10 avec l'ancienne limite). ?ia_fps=5 impose un maximum, comme le Pi.
+    this.fps = Infinity;
     this.quality = 0.85;
     this._last = 0;
     this._busy = false;
     this.onCommand = null;
     this.sent = 0;
     this._attente = null;   // mode campagne : réponse « pas » attendue pour l'image envoyée
+    // Images envoyées sans réponse « detections » de la chaîne (une par image traitée). Sert à la vue propre à l'IA :
+    // on ne la dessine que si la chaîne la traitera, sans plafond, au rythme où elle répond.
+    this.enVol = 0;
+    this._envoi = 0;
+  }
+
+  /**
+   * Une image peut partir maintenant. Avec enVolMax, il faut aussi que la chaîne ait répondu aux précédentes
+   * (au plus enVolMax en attente : une en cours de traitement, une prête). Une réponse perdue (image illisible,
+   * reconnexion) ne bloque pas plus d'une seconde.
+   */
+  pret(now, enVolMax = Infinity) {
+    const ws = this.ws;
+    if (this.status !== 'connected' || this._busy || !ws || ws.bufferedAmount > 0) return false;
+    if (now - this._last < 1000 / this.fps) return false;
+    if (this.enVol >= enVolMax) {
+      if (now - this._envoi < 1000) return false;
+      this.enVol = 0;
+    }
+    return true;
   }
 
   enable(on) {
@@ -31,9 +54,9 @@ export class Bridge {
     let ws;
     try { ws = new WebSocket(this.url); } catch { this._retry(); return; }
     ws.binaryType = 'arraybuffer';
-    ws.onopen = () => { this.status = 'connected'; };
+    ws.onopen = () => { this.status = 'connected'; this.enVol = 0; };
     ws.onclose = () => {
-      this.ws = null; this.status = this.enabled ? 'connecting' : 'off';
+      this.ws = null; this.status = this.enabled ? 'connecting' : 'off'; this.enVol = 0;
       if (this._attente) { this._attente(false); this._attente = null; }
       this._retry();
     };
@@ -43,6 +66,7 @@ export class Bridge {
       let msg;
       try { msg = JSON.parse(e.data); } catch { return; }
       if (msg.type === 'pas') { if (this._attente) { this._attente(true); this._attente = null; } return; }
+      if (msg.type === 'detections' && ws === this.ws) this.enVol = Math.max(0, this.enVol - 1);
       if (this.onCommand) this.onCommand(msg);
     };
     this.ws = ws;
@@ -101,21 +125,44 @@ export class Bridge {
     return buf;
   }
 
-  /** call right after the frame has been drawn to the canvas */
+  // Une seule capture en vol. L'image et sa pose restent liées même si le
+  // navigateur change de vue ou se reconnecte avant la fin de la compression.
   maybeSend(canvas, now, metaFn) {
-    if (this.status !== 'connected' || this._busy) return;
+    const ws = this.ws;
+    if (this.status !== 'connected' || this._busy || !ws || ws.bufferedAmount > 0) return;
     if (now - this._last < 1000 / this.fps) return;
     this._last = now;
     this._busy = true;
     const meta = metaFn();
-    canvas.toBlob(async (blob) => {
+    const envoyer = jpeg => {
+      this._busy = false;
+      if (!jpeg || ws !== this.ws || ws.readyState !== 1) return;
+      ws.send(this._paquet(meta, jpeg));
+      this.sent++;
+      this.enVol++;
+      this._envoi = performance.now();
+    };
+    if (!this._compat && typeof VideoFrame !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
+      let frame;
+      const repli = () => {
+        this._compat = true;
+        this._encodeur?.terminate();
+        this._encodeur = null;
+        this._busy = false;
+      };
       try {
-        if (!blob || !this.ws || this.ws.readyState !== 1) return;
-        const jpeg = new Uint8Array(await blob.arrayBuffer());
-        if (!this.ws || this.ws.readyState !== 1) return;
-        this.ws.send(this._paquet(meta, jpeg));
-        this.sent++;
-      } finally { this._busy = false; }
-    }, 'image/jpeg', this.quality);
+        this._encodeur ??= new Worker(new URL('./jpeg.worker.js', import.meta.url), {type:'module'});
+        this._encodeur.onerror = repli;
+        this._encodeur.onmessage = ({data}) => data ? envoyer(new Uint8Array(data)) : repli();
+        frame = new VideoFrame(canvas,{timestamp:Math.round(now*1000)});
+        this._encodeur.postMessage({frame,quality:this.quality},[frame]);
+        return;
+      } catch {
+        frame?.close();
+        repli();
+        this._busy = true;
+      }
+    }
+    this.capturer(canvas).then(envoyer,()=>envoyer(null));
   }
 }

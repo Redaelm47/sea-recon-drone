@@ -57,7 +57,9 @@ export class WakeSystem {
             nr = texture(uPrev, uv + vec2(px.x, 0)); nl = texture(uPrev, uv - vec2(px.x, 0));
             nu = texture(uPrev, uv + vec2(0, px.y)); nd = texture(uPrev, uv - vec2(0, px.y));
             vec4 m = texture(uPrev, uv);
-            c = mix(m, (nr + nl + nu + nd) * 0.25, 0.07); // slow spreading
+            // Diffusion stable à vitesse réelle, quelle que soit la cadence.
+            float diffusion = 1.0 - exp(-uDt * 4.35);
+            c = mix(m, (nr + nl + nu + nd) * 0.25, diffusion);
             c.r *= exp(-uDt / 22.0);   // foam lifetime
             c.a *= exp(-uDt / 70.0);   // the calm turbulent track lasts much longer
           }
