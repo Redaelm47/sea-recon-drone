@@ -396,7 +396,7 @@ Règles qui évitent les régressions :
 
 ## Ce qui est simulé
 
-![Au couchant, la chaîne lit l'immatriculation du chalutier ; puis pluie, grain avec gouttes sur l'objectif, et le drone vu de l'arrière](../../docs/media/simulateur-meteo.gif)
+![Au couchant, la chaîne lit l'immatriculation du chalutier ; puis pluie, grain avec gouttes sur l'objectif, et le drone vu de l'arrière](../../docs/media/simulateur-couchant-grain.gif)
 
 - **Mer** : océan spectral de Tessendorf, 3 cascades de FFT 256² calculées sur le GPU (mer du vent JONSWAP selon le vent et le fetch, plus une houle d'ouest), vagues déferlantes repérées par le jacobien, écume persistante, sillages, déferlement selon la profondeur réelle. Fresnel exact, reflet du ciel, des coques et du relief par caméra miroir, impacts de pluie. Les coques flottent sur la même surface que celle qui est dessinée.
 - **Ciel** : atmosphère physique de Hillaire (diffusion de Rayleigh et de Mie, ozone, diffusion multiple), cumulus volumétriques avec ombres portées sur la mer et la côte, cirrus, brume, perspective aérienne. Soleil à sa vraie position pour Brest, à la date et à l'heure choisies.
