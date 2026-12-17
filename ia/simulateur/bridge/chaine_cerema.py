@@ -238,6 +238,25 @@ class EmetteurSimulateur:
         pass
 
 
+class EmetteurStation:
+    """Messages pour la station sol, complétés de ce que sait le simulateur (champs facultatifs du contrat 3, voir
+    station_sol/contrat.py) : position du drone et navire approché dans les états, photo et position du navire dans
+    les alertes. Le journal local garde les messages sans photo."""
+
+    def __init__(self, emetteur, pont):
+        self.emetteur, self.pont = emetteur, pont
+
+    def envoyer(self, message):
+        try:
+            message = self.pont.pour_la_station(message)
+        except Exception:
+            traceback.print_exc()   # un champ facultatif en moins, jamais un message perdu
+        self.emetteur.envoyer(message)
+
+    def fermer(self):
+        self.emetteur.fermer()
+
+
 class Pont:
     def __init__(self, args):
         import cv2
@@ -313,7 +332,9 @@ class Pont:
         self.sortie = EmetteurSimulateur()
         emetteurs = [self.creer_emetteur(str(self.dossier / f"messages{suffixe}.jsonl")), self.sortie]
         if self.args.station:
-            emetteurs.append(self.creer_emetteur(self.args.station.rstrip("/") + "/message"))
+            emetteurs.append(EmetteurStation(self.creer_emetteur(self.args.station.rstrip("/") + "/message"), self))
+        self.photos = {}             # numéro de piste -> (surface de la boîte, t, photo) : la plus grande vue du navire
+        self.image = None
         self.emetteurs = self.Emetteurs(emetteurs)
         experts = [self.ExpertApprocheSimulee(self.drone, self.reglages)] + self.experts_fixes
         self.chaine = self.Chaine(experts, self.reglages, self.journal, self.emetteurs, self.drone)
@@ -439,11 +460,14 @@ class Pont:
             obs = dict(obs, pistes=[p for p in obs["pistes"] if p["id_piste"] in self.chaine.fiches])
         # La reprise par simple recouvrement en pixels n'est valide que dans le même champ.
         delai = self.reglages.delai_reprise_s
+        self.image = image
         try:
             self.reglages.delai_reprise_s = min(delai, t - self.dernier_virage)
             self.chaine.pas(obs, image)
         finally:
             self.reglages.delai_reprise_s = delai
+        if self.args.station:
+            self.garder_photos(t)
         self.images += 1
         if self.mesures is not None:
             self.mesures.observer(meta, t, self.chaine)
@@ -462,6 +486,79 @@ class Pont:
                 print(f"{self.images} images · {ips:.1f} img/s · {len(obs['pistes'])} pistes · mode {self.drone.mode}{pivot}",
                       flush=True)
         return sortie
+
+    def garder_photos(self, t):
+        """Garde, pour chaque navire vu sur cette image, sa plus grande vue : c'est elle qui part avec l'alerte."""
+        for id_piste, fiche in self.chaine.fiches.items():
+            if fiche.suivi.derniere_vue != t:
+                continue
+            _, _, w, h = fiche.suivi.boite
+            garde = self.photos.get(id_piste)
+            if garde is None or w * h > garde[0] * 1.05 or (w * h > garde[0] * 0.8 and t - garde[1] > 2.0):
+                photo = self.recadrer(fiche.suivi.boite)
+                if photo is not None:
+                    self.photos[id_piste] = (w * h, t, photo)
+
+    def recadrer(self, boite, marge=0.18):
+        if self.image is None:
+            return None
+        x, y, w, h = boite
+        H, W = self.image.shape[:2]
+        x0, y0 = max(0, int(x - marge * w)), max(0, int(y - marge * h))
+        x1, y1 = min(W, int(x + w * (1 + marge))), min(H, int(y + h * (1 + marge)))
+        if x1 - x0 < 8 or y1 - y0 < 8:
+            return None
+        return self.image[y0:y1, x0:x1].copy()
+
+    def jpeg(self, image, largeur_max=520):
+        import base64
+        h, w = image.shape[:2]
+        if w > largeur_max:
+            image = self.cv2.resize(image, (largeur_max, max(1, round(h * largeur_max / w))), interpolation=self.cv2.INTER_AREA)
+        ok, octets = self.cv2.imencode(".jpg", image, [self.cv2.IMWRITE_JPEG_QUALITY, 82])
+        return "data:image/jpeg;base64," + base64.b64encode(octets.tobytes()).decode() if ok else None
+
+    def verite_piste(self, id_piste):
+        """Le navire du simulateur qui correspond à une piste (position, distance), comme le donnerait un AIS."""
+        fiche = self.chaine.fiches.get(id_piste) if id_piste is not None else None
+        if fiche is None:
+            return None
+        x, y, w, h = fiche.suivi.boite
+        boite = [x, y, x + w, y + h]
+        meilleur, verite = 0.2, None
+        for v in self.derniere_meta.get("ground_truth", []):
+            r = iou(boite, v["bbox"])
+            if r > meilleur:
+                meilleur, verite = r, v
+        return verite
+
+    def pour_la_station(self, message):
+        """Le message complété pour la station sol (voir EmetteurStation)."""
+        own = self.derniere_meta.get("own", {})
+        if message.get("genre") == "etat":
+            if own.get("lat") is not None:
+                message = {**message, "position": {"lat": round(own["lat"], 7), "lon": round(own["lon"], 7),
+                                                   "cap_deg": round(own.get("heading_deg") or 0.0, 1)}}
+            cible = self.drone.cible if self.drone.mode == "approche" else None
+            v = self.verite_piste(cible)
+            if v and v.get("lat") is not None:
+                message = {**message, "cible": {"id_piste": cible, "lat": round(v["lat"], 7), "lon": round(v["lon"], 7),
+                                                "distance_m": None if v.get("distance") is None else round(v["distance"], 1)}}
+        elif message.get("genre") == "alerte":
+            id_piste = message.get("id_piste")
+            fiche = self.chaine.fiches.get(id_piste)
+            if fiche is not None and fiche.suivi.derniere_vue == self.t:
+                self.garder_photos(self.t)
+            garde = self.photos.get(id_piste)
+            photo = self.jpeg(garde[2]) if garde is not None else None
+            if photo:
+                message = {**message, "images": {"navire": photo}}
+            v = self.verite_piste(id_piste)
+            if v and v.get("lat") is not None:
+                message = {**message, "position": {"lat": round(v["lat"], 7), "lon": round(v["lon"], 7)}}
+            elif own.get("lat") is not None:
+                message = {**message, "position": {"lat": round(own["lat"], 7), "lon": round(own["lon"], 7)}}
+        return message
 
     def distance_piste(self, id_piste):
         """Distance réelle au navire d'une piste : sa boîte rapprochée de la vérité terrain du simulateur."""

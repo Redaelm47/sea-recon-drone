@@ -311,7 +311,7 @@ Elle reçoit les images comme le Pi les recevrait de la caméra : détection et 
 |---|---|
 | `--detecteur yolo11n` | le modèle COCO qui tourne aujourd'hui sur l'IMX500 ; `best4` ; ou un fichier `.pt` |
 | `--double-lecture` | réexamine en 1024 px les détections faibles qui tombent sur une piste vue dans les 450 dernières ms ; compense la rotation de la caméra avant l'association. Réglage de la patrouille |
-| `--station http://localhost:8000` | envoie aussi les messages à la station sol |
+| `--station http://localhost:8000` | envoie aussi les messages à la station sol, avec des champs facultatifs en plus : position du drone et navire approché dans les états, photo du navire (JPEG) et sa position dans les alertes. Le journal local les garde sans photo |
 | `--depot CHEMIN` | prend `ia/suivi` et `ia/chaine` dans une autre copie du dépôt (un worktree d'une autre branche) |
 | `--appareil cpu` | détecteur sur le processeur (par défaut la carte graphique NVIDIA ou Apple, avec les mêmes boîtes) |
 | `--port`, `--host` | adresse du serveur WebSocket (8765 et 127.0.0.1 par défaut) |
