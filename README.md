@@ -8,7 +8,7 @@
 ![YOLO11](https://img.shields.io/badge/YOLO11-IMX500-111F68)
 ![Raspberry Pi 4](https://img.shields.io/badge/Raspberry_Pi_4-A22846?logo=raspberrypi&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-WebGL_2-000000?logo=threedotjs&logoColor=white)
-[![Simulator](https://img.shields.io/badge/Simulator-open_in_browser-0D9488)](https://redaelm47.github.io/cerema-usv-ia/)
+[![Simulator](https://img.shields.io/badge/Simulator-open_in_browser-0D9488)](https://redaelm47.github.io/sea-recon-drone/)
 
 A small catamaran patrols the Brest Goulet. Its camera finds a ship, the drone tracks it, guesses its type, moves closer to read the registration number, and sends a short alert to the ground station. Every decision is taken on board, on a Raspberry Pi 4.
 
@@ -45,12 +45,26 @@ The message formats between the parts are in [`ia/INTERFACES.md`](ia/INTERFACES.
   <br><em>The simulator: the drone seen from behind, a sunset, a squall with drops on the lens.</em>
 </p>
 
-## Quick start
+## 3D simulator
 
-Simulator, in the browser ([online version](https://redaelm47.github.io/cerema-usv-ia/), or locally with Node.js 20.19+):
+Iroise shows, in the browser, what the drone camera sees while patrolling the Brest Goulet, and streams it live to a vision pipeline over WebSocket; the pipeline sends back detections, alerts and steering commands, so the whole loop (detect, approach, read the registration, alert) runs on one computer. It is open source and meant to be reused on its own: plug your own vision pipeline into it with the documented protocol.
+
+<p align="center">
+  <img src="ia/simulateur/docs/au-large-plaque-lue.jpg" width="640" alt="Simulator: the AI chain tracks a trawler at sunset and reads its registration">
+</p>
 
 ```bash
-cd ia/simulateur && npm install && npm run dev        # http://127.0.0.1:5173
+cd ia/simulateur && npm ci && python3 lancer.py       # demo patrol: simulator + this repository's AI chain
+```
+
+Everything else (install, keys, scenarios, URL parameters, protocol, code map, limits) is in the simulator's README, in French: [`ia/simulateur/README.md`](ia/simulateur/README.md). Online version, without the AI chain: https://redaelm47.github.io/sea-recon-drone/
+
+## Quick start
+
+Simulator, in the browser ([online version](https://redaelm47.github.io/sea-recon-drone/), or locally with Node.js 20.19+):
+
+```bash
+cd ia/simulateur && npm ci && npm run dev             # http://127.0.0.1:5173
 ```
 
 Ground station, Python standard library only:
@@ -69,7 +83,7 @@ python3 -m chaine.outils.telecharger_modeles          # once, about 100 MB
 python3 -m unittest discover -s chaine/tests -t .     # tests
 ```
 
-Full demo, simulator and AI chain together (macOS): `ia/simulateur/demo/lancer_demo.command`, see [its README](ia/simulateur/demo/README.md).
+Full demo, simulator and AI chain together: `cd ia/simulateur && python3 lancer.py`, see the [simulator README](ia/simulateur/README.md#lancer).
 
 ## Repository
 
@@ -101,4 +115,4 @@ Client: Antoine Douchin, Cerema (drone and data processing unit). School supervi
 
 ## License
 
-Our code is released under the [MIT License](LICENSE). Third-party files keep their own licenses: YOLO11 weights and the `best4` detectors fine-tuned from them (Ultralytics, AGPL-3.0), OCR models (PaddleOCR, Apache 2.0), 3D ship models (CC BY 4.0, credits in [`ATTRIBUTION.md`](ia/simulateur/public/models/ATTRIBUTION.md)), terrain and bathymetry (IGN, Licence Ouverte 2.0; EMODnet, CC BY 4.0).
+Our code is released under the [MIT License](LICENSE). Third-party files keep their own licenses: YOLO11 weights and the `best4` detectors fine-tuned from them (Ultralytics, AGPL-3.0), OCR models (PaddleOCR, Apache 2.0), 3D ship models (CC BY 4.0, credits in [`ia/simulateur/CREDITS.md`](ia/simulateur/CREDITS.md)), terrain and bathymetry (IGN, Licence Ouverte 2.0; EMODnet, CC BY 4.0).
