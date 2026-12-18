@@ -1,6 +1,6 @@
 # Iroise, simulateur 3D du drone de surface
 
-**[▶ Jouer dans le navigateur](https://redaelm47.github.io/sea-recon-drone/)** : la version en ligne, sans rien installer (sans la chaîne IA, donc sans détection ; [patrouille de démonstration](https://redaelm47.github.io/sea-recon-drone/?scenario=patrouille&view=chase) : `C` pour la route, `Entrée` pour partir).
+**[▶ Jouer dans le navigateur](https://redaelm47.github.io/sea-recon-drone/)** : la patrouille de démonstration en ligne, avec les réglages de la démo, sans rien installer : `C` pour voir la route, `Entrée` pour partir. Sans la chaîne IA, donc sans détection.
 
 Iroise montre, dans le navigateur, ce que voit la caméra d'un petit drone de surface (USV) qui patrouille dans le Goulet et la rade de Brest, et l'envoie en temps réel à une chaîne de vision (détection, suivi, identification). La chaîne renvoie ses détections, ses alertes et ses consignes de pilotage : le drone simulé s'approche du navire, la chaîne lit l'immatriculation, puis le drone reprend sa route. Toute la boucle tourne sur un seul ordinateur, sans sortir en mer.
 
@@ -165,8 +165,8 @@ Un scénario est un fichier JSON de `public/scenarios/`, chargé par `?scenario=
 
 | Scénario | Ce qu'il montre |
 |---|---|
-| `large` | scène par défaut (page sans paramètre). « En mer d'Iroise » : au couchant, le drone et le chalutier BR 521347 naviguent côte à côte à 5 nœuds en mer d'Iroise, à l'ouest du Goulet ; la caméra regarde sur tribord (double-clic pour regarder devant) |
-| `patrouille` | patrouille de démonstration : coup de vent (houle 2,2 m), route carrée en boucle, deux chalutiers (BR 521347 et GV 384112). L'écran montre 128° en largeur, la chaîne voit le champ de la vraie caméra (70°). Attend `Entrée` |
+| `large` | « En mer d'Iroise » : au couchant, le drone et le chalutier BR 521347 naviguent côte à côte à 5 nœuds en mer d'Iroise, à l'ouest du Goulet ; la caméra regarde sur tribord (double-clic pour regarder devant) |
+| `patrouille` | scène par défaut (page sans paramètre, version en ligne comprise). Patrouille de démonstration : coup de vent (houle 2,2 m), route carrée en boucle, deux chalutiers (BR 521347 et GV 384112). L'écran montre 128° en largeur, la chaîne voit le champ de la vraie caméra (70°). Attend `Entrée` |
 | `demo-tuteur` | le drone patrouille devant Le Dellec par mer calme, vire vers l'ouest et découvre un petit chalutier à 150 m ; la chaîne l'approche, lit sa plaque et repart |
 | `iroise` | « Le retour du chalutier » : un chalutier suit une route dans le Goulet au couchant ; à regarder en vue cinéma (`?view=travelling`, ou touche `4`) |
 | `dellec` | plage du Dellec : neuf navires au mouillage dans l'anse, sur la tuile de relief à 50 cm |
@@ -240,7 +240,7 @@ Ils s'ajoutent à l'adresse de la page, par exemple http://127.0.0.1:5173/?scena
 | `dpr=1` | résolution fixe (sinon elle baisse toute seule pour rester fluide) |
 | `campagne=1`, `graine`, `episodes`, `duree`, `img_s`, `chevauchement=0` | mode campagne (voir plus bas) |
 
-Sans aucun paramètre, la page ouvre `?scenario=large&view=onboard`.
+Sans aucun paramètre, la page ouvre la patrouille de démonstration : `?scenario=patrouille&view=chase`.
 
 ## Brancher une chaîne de vision
 

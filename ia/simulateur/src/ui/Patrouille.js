@@ -53,7 +53,8 @@ export class Patrouille {
     const u=a.usv;
     this.etat.classList.toggle('avant',a.enAttente);
     this.etat.querySelector('.lancer-route').disabled=a.bridge.enabled && a.bridge.status!=='connected';
-    const texte=a.bridge.status!=='connected' ? 'IA déconnectée' :
+    // Sans chaîne IA (version en ligne), la patrouille tourne quand même : pas de « IA déconnectée ».
+    const texte=a.bridge.enabled && a.bridge.status!=='connected' ? 'IA déconnectée' :
       u.mode==='external' ? 'Approche en cours' :
       u.mode==='mission' ? (a.time<this.reprise ? 'Route reprise' : 'Route · point '+(u.wp+1)+' sur '+u.route.length) :
       u.mode==='manual' ? 'Pilotage manuel' : 'Navigation';
