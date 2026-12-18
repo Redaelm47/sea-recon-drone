@@ -91,6 +91,10 @@ Full demo, simulator and AI chain together: `cd ia/simulateur && python3 lancer.
 
 Most folders have their own README. Code, comments and folder READMEs are in French. Coding agents: read [`AGENTS.md`](AGENTS.md).
 
+## Contact
+
+Questions about the project or the simulator: Reda El Mekkaoui, [reda.el-mekkaoui@imt-atlantique.net](mailto:reda.el-mekkaoui@imt-atlantique.net).
+
 ## License
 
 Our code is released under the [MIT License](LICENSE). Third-party files keep their own licenses: YOLO11 weights and the `best4` detectors fine-tuned from them (Ultralytics, AGPL-3.0), OCR models (PaddleOCR, Apache 2.0), 3D ship models (CC BY 4.0, credits in [`ia/simulateur/CREDITS.md`](ia/simulateur/CREDITS.md)), terrain and bathymetry (IGN, Licence Ouverte 2.0; EMODnet, CC BY 4.0).

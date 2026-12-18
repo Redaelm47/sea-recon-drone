@@ -10,7 +10,7 @@ La géographie est réelle : relief LiDAR HD et orthophotos de l'IGN, bathymétr
 
 *Patrouille de démonstration, chaîne IA du dépôt branchée (accéléré) : départ, approche à travers la houle, immatriculation lue, reprise de la route.*
 
-Projet d'école IMT Atlantique pour le Cerema (2026-2027), licence MIT comme le reste du dépôt. Les modèles 3D et les données ont leurs propres licences : voir [CREDITS.md](CREDITS.md).
+Projet d'école IMT Atlantique pour le Cerema (2026-2027), licence MIT comme le reste du dépôt. Questions : Reda El Mekkaoui, [reda.el-mekkaoui@imt-atlantique.net](mailto:reda.el-mekkaoui@imt-atlantique.net). Les modèles 3D et les données ont leurs propres licences : voir [CREDITS.md](CREDITS.md).
 
 ## Sommaire
 
