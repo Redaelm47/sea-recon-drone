@@ -25,9 +25,10 @@ import { Reflets } from './ocean/Reflets.js';
 import { Campagne } from './sim/Campagne.js';
 
 const params = new URLSearchParams(location.search);
+// Page sans paramètre (version en ligne comprise) : la patrouille de démonstration, avec les réglages de la démo.
 if (!params.size) {
-  params.set('scenario', 'large');
-  params.set('view', 'onboard');
+  params.set('scenario', 'patrouille');
+  params.set('view', 'chase');
 }
 const auLarge = params.get('scenario') === 'large';
 const patrouille = params.get('scenario') === 'patrouille';
