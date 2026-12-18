@@ -91,18 +91,9 @@ Full demo, simulator and AI chain together: `cd ia/simulateur && python3 lancer.
 
 Most folders have their own README. Code, comments and folder READMEs are in French. Coding agents: read [`AGENTS.md`](AGENTS.md).
 
-## Team
+## Contact
 
-| | Work package | Role |
-|---|---|---|
-| Guillaume Leroy | Onboard vision | Project lead |
-| Reda El Mekkaoui | Onboard vision | Client contact |
-| Adam-Sabri Hlaoua | Onboard vision | Meeting reports |
-| Ewen Gourmelen | Platform | Hardware |
-| Rana Brini | Platform | Hardware |
-| Selma Ben-Abdelkader | Platform | Deliverables |
-
-Client: Antoine Douchin, Cerema (drone and data processing unit). School supervisor: Matthieu Arzel, IMT Atlantique.
+Questions about the project or the simulator: Reda El Mekkaoui, [reda.el-mekkaoui@imt-atlantique.net](mailto:reda.el-mekkaoui@imt-atlantique.net).
 
 ## License
 
