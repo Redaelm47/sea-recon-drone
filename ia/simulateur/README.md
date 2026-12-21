@@ -104,7 +104,7 @@ python3 -m unittest discover -s tests     # tests Python du pont (double lecture
 
 `demo/` contient l'ancien lanceur macOS de la démo du tuteur et sa vérification sans écran ([demo/README.md](demo/README.md)) ; `campagne/` le lancement des campagnes sur un cluster Slurm ([campagne/README.md](campagne/README.md)).
 
-La version publiée sur GitHub Pages est la branche `gh-pages` : le contenu de `dist/` après `npm run build`. Les chemins sont relatifs (`base: './'` dans `vite.config.js`), la page marche donc aussi dans un sous-dossier.
+La version publiée sur GitHub Pages est la branche `gh-pages` : le contenu de `dist/` après `npm run build`. Les chemins sont relatifs (`base: './'` dans `vite.config.js`), la page marche donc aussi dans un sous-dossier. La branche contient aussi `media/sea-recon-drone-demo.mp4`, le film de démonstration lié depuis le README racine : le garder quand on publie une nouvelle version.
 
 ## Commandes
 
