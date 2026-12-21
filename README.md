@@ -2,6 +2,13 @@
 
 **An autonomous surface drone that spots ships, identifies them and alerts the shore.**
 
+<p align="center">
+  <a href="https://redaelm47.github.io/sea-recon-drone/media/sea-recon-drone-demo.mp4">
+    <img src="docs/media/demo-preview.jpg" alt="Play the demo film: the drone patrols, spots two ships, approaches them and reads their registrations">
+  </a>
+  <br><em>Demo film (1:19, sound on), click to play: a patrol off Brest in the 3D simulator. Two ships spotted, approached, registrations read and sent to the ground station.</em>
+</p>
+
 **[▶ Play in your browser](https://redaelm47.github.io/sea-recon-drone/)**: the 3D simulator of the drone camera, nothing to install.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
